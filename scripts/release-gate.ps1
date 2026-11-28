@@ -328,7 +328,7 @@ Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($
 # backend test builds the fixture at runtime instead of committing the literal header.
 $gitleaksConfigPath = Join-Path $repo '.gitleaks.toml'
 $gitleaksConfig = if (Test-Path -LiteralPath $gitleaksConfigPath) { Get-Content -LiteralPath $gitleaksConfigPath -Raw } else { '' }
-$rsaHeaderPattern = '(?i)PRIVATE.{0,20}KEY'
+$rsaHeaderPattern = '(?i)PRIVATE.*KEY'
 $rsaAllowlisted = $gitleaksConfig -match $rsaHeaderPattern
 Add-Gate 'security.secret-scan-rsa' (-not $rsaAllowlisted) $(if ($rsaAllowlisted) { 'gitleaks allowlist mentions the generic RSA private-key header (literal or regex)' } else { 'generic RSA private-key header is not allowlisted, literally or as a regex' })
 
