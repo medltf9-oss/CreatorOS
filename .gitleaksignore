@@ -1,0 +1,4 @@
+# Historical false positive: commit 885561d preserved an independent review report that quoted the
+# RSA PEM header while describing the removed allowlist. The committed evidence copy is redacted;
+# this fingerprint exempts only that one old-commit line, not future findings.
+885561d0c0df518eb4947ba2f3a483d3b08e16fe:docs/release/evidence/A08-independent-review-d7b0ca5.md:private-key:44

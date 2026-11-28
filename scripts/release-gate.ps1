@@ -135,8 +135,8 @@ function Test-KnownReviewEvidenceHit {
         $sha.Dispose()
     }
     return @(
-        '120300bd0c7d00453e532dcda41e5ecff4f04be47f19e1056cccb0396a87a03c',
-        'c3455df99dae5e8c336d540d8645c101edc91f886956ec82cd17437a731567c2'
+        '7b971b0a44aa80ca6695f4fe42ee7ed0a1ca5e53eaad0c403842b4aae77afcd2',
+        'f7b8a5c7c46d85a9105aee6a4c3dcbb27fcbc7e71c3bb3996aa8235b5615278f'
     ) -contains $lineHash
 }
 
