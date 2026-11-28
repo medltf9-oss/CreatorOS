@@ -118,18 +118,19 @@ release evidence and do not establish public trust, SmartScreen/SAC acceptance o
 2. **No signed installer/app/uninstaller.** The 0.8.0 installer and `CreatorOS.exe` are NotSigned; the
    embedded uninstaller is NotSigned. The complete audit counts 24 unsigned of 68 PE targets: the three
    first-party images plus 21 vendor/NSIS files that must stay unsigned.
-3. **A08 verdict remains NOT APPROVED.** A08-02 and A08-05 are owner-only; A08-08/A08-11/A08-13 remain
-   partial (Electron hash/attestation job/upstream TSA/Actions pinning), and A08-12 remains residual.
-   A08-01/A08-03/A08-04/A08-06/A08-07/A08-09/A08-10 are addressed only in the working tree; none has
-   been independently re-reviewed.
+3. **A08 verdict remains NOT APPROVED.** A08-02 and A08-05 are owner-only; A08-08 and A08-11 remain
+   partial (build-host trust and upstream public TSA), and A08-12 remains residual. A08-13 is now
+   CI-verified end to end, including both attestations. A08-01/A08-03/A08-04/A08-06/A08-07/A08-09/A08-10
+   are addressed only in the working tree; none has been independently re-reviewed.
 4. **No SAC-enforced acceptance evidence.** Smart App Control must be `1` on a clean machine; the current
    machine is `0` and cannot be edited into compliance.
 5. **No final version/build.** A v1.0.0 release requires a deliberate version bump and a build from the
    resulting commit. Neither exists.
 6. **Runtime integrity is detection, not prevention.** ASAR integrity and fuses are enabled and the
    packaged backend tree is hashed at startup, but the per-user install is owned by the user and can be
-   replaced by its owner. CI now has static signing policy and an opt-in unsigned build/attestation job;
-   the release is still built on a controlled workstation. These residuals require written owner acceptance.
+   replaced by its owner. CI now has static signing policy, an opt-in unsigned build/attestation job that
+   succeeds, and both provenance/SBOM attestations for the audit artifact; the release is still built on
+   a controlled workstation. These residuals require written owner acceptance.
 
 ## 6. Owner-only action checklist
 
