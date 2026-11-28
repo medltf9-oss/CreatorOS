@@ -77,6 +77,10 @@ tree and count, interpreter manifest, prerequisites, artifact manifest, artifact
 build provenance. The six failures are `signing.certificate`, `signing.publisher`,
 `artifact.signature`, `artifact.timestamp`, `artifact.publisher` and `artifact.signtool`.
 
+This is the historical Wave 5 gate result. After the A08 operations hardening, the same unsigned baseline
+re-runs as **24 passed / 7 failed**: exact-HEAD provenance is now checked, so the `35924e5` artifact no
+longer passes when the checkout is `8849c34`. The historical result is not a current signed-release pass.
+
 The install and upgrade checks were **not run** against this candidate. Their earlier 17/17
 pass belongs to the superseded `AD8B7772...` installer, not these bytes.
 
@@ -102,10 +106,10 @@ Residual evidence caveats, independently confirmed by A09:
 | A02 | D-6 interpreter digest pinning | Implemented by the Director against the A01 brief; no separate agent report (the delegate was rate-limited). |
 | A03 | D-7 FFmpeg/ffprobe pins and no-exec detection | Implemented and tested by the Director; A06 independently verified the pinned bytes and GPLv3 facts. |
 | A04 | Source/artifact SBOM binding | Implemented by the Director; the real build and Artifact gate prove the binding. |
-| A05 | Installer/updater review | Director review: supported build is `build-release.ps1` only; electron-builder retains the vendor-signed Electron exe; no updater/feed is configured. No install was executed. |
+| A05 | Installer/updater review | Director review: supported build is `build-release.ps1` only; no updater/feed is configured. The assumption that electron-builder retains a vendor-signed Electron exe was **false** and is corrected by A08/afterPack: the app is CreatorOS-signed before packaging. No install was executed. |
 | A06 | FFmpeg distribution and licensing options | `D:\P\wave5\A06-ffmpeg-distribution-options.md`; recommends external present-only plus guided download; confirms both binaries match the pins, GPLv3, unsigned, not bundled, and corrects the 2 GiB arithmetic. |
 | A07 | Ollama official-download/consent flow | Implemented and tested by the Director; no redistribution approval is claimed. |
-| A08 | Security/Windows acceptance | A worktree diff exists (`D:\P\wave5\a08\worktree.diff`) but no independent report. No SAC/Defender/SmartScreen test was run; this remains owner/clean-machine work. |
+| A08 | Security/Windows acceptance | Independent report **delivered** at `docs/release/evidence/A08-final-security-review-8849c34.md`: verdict **NOT APPROVED**, 13 findings. Disposition in `A08_FINDINGS_DISPOSITION.md`; no SAC/Defender/SmartScreen test was run, and fixes made after the report require independent re-review. |
 | A09 | Independent QA | `D:\P\wave5\A09-independent-qa.md`: D-5..D-13 **PASS** in code and focused tests; release-ready **FAIL**. It found the stale D-13 row, the stale SBOM row, the missing D-11 permission/IO test, orphan `releases/1.0.0` SBOMs and the hard-coded provenance `clean_tree`. The first two are corrected here, the D-11 test was added, the orphan SBOMs were quarantined, and the `clean_tree` limitation is stated above. |
 | A10 | Gate matrix, evidence and owner handoff | Director updated `V1_RELEASE_GATE_MATRIX.md`, `V1_RELEASE_BLOCKERS.md`, this report and `WAVE4_RELEASE_REPORT.md`; exact commands/results are in `D:\P\wave5`. |
 
@@ -129,8 +133,8 @@ Residual evidence caveats, independently confirmed by A09:
 * No SAC, Defender, SmartScreen or clean-install pass.
 * No FFmpeg/Ollama redistribution or legal approval.
 * No v1.0.0 version bump, tag, release asset, publication or merge.
-* No A08 independent security report was delivered. A09 delivered an independent QA report, but its
-  verdict is "release-ready FAIL"; that is not a release pass.
+* No A08 approval. The independent A08 report was delivered with verdict **NOT APPROVED**; A09 also
+  delivered an independent QA report with verdict "release-ready FAIL". Neither is a release pass.
 
 ## 8. Commits
 

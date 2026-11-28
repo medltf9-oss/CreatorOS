@@ -3,27 +3,32 @@
 **Status: NOT READY.** No v1.0.0 tag, installer or GitHub release has been published.  
 **Audit date:** 2026-11-27
 
-**Baseline:** `0.8.0`; Wave 5 candidate at final HEAD `386d322` (installer built at `35924e5`) on `release/v1.0.0-readiness` (PR #7).
-`main` is at `0683773` (`0.8.0`), the squash merge of PR #6.
+**Baseline:** `0.8.0`; accepted Wave 5 candidate at final HEAD `386d322` (installer built at `35924e5`) on `release/v1.0.0-readiness` (PR #7, merged as `ca01305`). Wave 6 remediation is in draft PR #8 at `670ff48` (latest code commit).
+`main` is at `ca01305` (`0.8.0`), the squash merge of PR #7.
 
 This file records what prevents a truthful v1.0.0 release. A blocker is not closed by changing a
 document, disabling a gate or shipping an unsigned installer as if it were signed.
 
 The authoritative pass/blocked/not-run matrix is `V1_RELEASE_GATE_MATRIX.md`; this document keeps
- the evidence and owner actions behind each blocker.
+ the evidence and owner actions behind each blocker. The consolidated final procedure and owner
+ checklist are in `FINAL_RELEASE_OPERATIONS.md`; the executable clean-machine procedure is
+ `FINAL_ACCEPTANCE_RUNBOOK.md`.
 
 ## 1. Mandatory gates
 
 | Gate | Status | Evidence | Owner action |
 | --- | --- | --- | --- |
-| Publicly trusted code-signing certificate issued to the publisher | **BLOCKED** | No CA-issued code-signing certificate with a private key in `CurrentUser\My` or `LocalMachine\My`; `CSC_LINK`, `CSC_KEY_PASSWORD` and `TIMESTAMP_URL` are unset. `scripts\sign-release.ps1 -Check` reports `CSC_LINK : none`. | Order an IV/OV code-signing certificate from a public CA; complete identity verification in the publisher's legal name; receive the hardware token or cloud-HSM credential; record the exact certificate subject and thumbprint. See `CERTIFICATE_PROCUREMENT.md`; the one-page owner checklist is `OWNER_CERTIFICATE_ACTION.md`. |
-| RFC 3161 timestamp from a public TSA | **BLOCKED** | Depends on a real signature. The timestamp endpoint is reachable, but there is no signature to timestamp. | Sign with `/tr` and `/td sha256` after the certificate is available. |
+| Publicly trusted code-signing certificate issued to the publisher | **BLOCKED** | No CA-issued code-signing certificate with a private key in `CurrentUser\My` or `LocalMachine\My`; no certificate thumbprint is configured. `scripts\sign-release.ps1 -Check` reports no signing certificate. PFX/CSC_LINK is rejected by the release build. | Order an IV/OV code-signing certificate from a public CA; complete identity verification in the publisher's legal name; receive the hardware token or cloud-HSM credential; import/activate it in the store and record the exact certificate subject and thumbprint. See `CERTIFICATE_PROCUREMENT.md`; the one-page owner checklist is `OWNER_CERTIFICATE_ACTION.md`. |
+| RFC 3161 timestamp from a public TSA | **BLOCKED** | Depends on a real certificate and HTTPS TSA egress. The release build is fail-closed: `electron-builder.yml` and `sign-release.ps1` use HTTPS `/tr` with SHA-256, and the builder's HTTP default is removed. This environment blocks 443; the loopback relay passed a local TLS upstream test, but the public DigiCert TSA has not been exercised end-to-end. | Sign with `/tr` and `/td SHA256` on a network permitting the TSA; verify the token/chain with `/tw` after the certificate is available. |
 | Clean Windows 11 x64 machine with Smart App Control **enforced** | **BLOCKED** | Audit machine is Windows 11 build 26300 with `VerifiedAndReputablePolicyState = 0` (SAC off). No Hyper-V, VirtualBox, QEMU or VMware VM is installed. `scripts\capture-security-state.ps1` reports `sac off (raw 0)`, `clean_install=false`, and three unreadable fields; `scripts\build-sac-evidence.ps1` refuses this machine (6 unmet preconditions, including `sac.enforced`, `windows.clean_install` and `installer.signature_status NotSigned`) and writes no acceptable evidence. | Provide a clean Windows 11 x64 VM or physical machine with SAC on (fresh install, no developer tools), install the downloaded signed artifact, run the first-run flow, and record the evidence JSON consumed by `scripts\release-gate.ps1 -Stage Release`. |
 | Installer actually downloaded from the published release and hash matched | **BLOCKED** | There is no published v1.0.0 release. The only local installer is the unsigned 0.8.0 build. | Publish only after the earlier gates pass; then download the attached asset on a second machine and compare SHA-256. |
+| Independent security review | **BLOCKED** | A08 report is preserved at `docs/release/evidence/A08-final-security-review-8849c34.md`; verdict **NOT APPROVED**, 13 findings. `A08_FINDINGS_DISPOSITION.md` records the committed fixes through `670ff48` and open items, but the report predates them and no independent re-review has occurred. | Commission an independent re-review of the exact final commit and CA-signed artifact; resolve or accept every finding in writing. |
 | Signed installer attached to the GitHub release | **BLOCKED** | No signed v1.0.0 installer exists. | Build, sign, verify, attach the exact signed bytes, and publish `SHA256SUMS.txt`. |
 | SBOM for the released artifact | **PASS for the Wave 5 0.8.0 candidate; NOT RUN for 1.0.0** | `scripts/generate_sbom.py` produces deterministic CycloneDX documents: 48 source components, 3 prerequisites, and 51 artifact components read from `releases\0.8.0\win-unpacked\resources\backend` (33 Python; 0/0 payload-vs-SBOM discrepancies; tree `0475d2b1…`; runtime manifest `e6b25a84…`; installer `a45ffb1e…`). No v1.0.0 artifact exists. Two unbound source/prerequisites SBOMs left from 2026-11-26 were quarantined under `D:\P\wave5\quarantine\releases-1.0.0`; they are not evidence of a v1.0.0 build. | On the release commit and signed payload run the artifact profile with `--artifact` and `--payload releases\1.0.0\win-unpacked\resources\backend`, review it, and attach it. |
+| Installer-inclusive PE inventory | **PASS (0.8.0 baseline); NOT RUN on a signed candidate** | `scripts\audit-installer-pes.ps1` extracted the accepted installer and classified all 68 PEs: 44 valid vendor signatures, 24 unsigned (installer, app, uninstaller + 21 vendor/NSIS files), 0 unexpected files; report `docs/release/evidence/A08-68-pe-inventory-0.8.0.json`. | Re-run with `-RequireReleaseReady` on the signed candidate; the release gate refuses a missing or stale report. |
 | Secret scan | **PASS (tracked text)** | `scripts\release-gate.ps1 -Stage Source` finds no private keys, GitHub tokens, AWS keys or literal signing passwords in tracked non-test text files. | Re-run on the release commit; also scan the built artifact and logs. |
-| CI green on the release commit | **PASS at `386d322` (unsigned candidate)** | GitHub Actions run `45995301334` at `386d322`: SUCCESS, both backend and desktop jobs. Local full regression is 1,672 passed / 30 skipped / 0 failed. | Re-run the full workflow on the signed final commit and require it before merge. |
+| CI green on the release commit | **PASS at `670ff48` (Wave 6 unsigned audit tree)** | GitHub Actions run `46187421347` at `670ff48`: backend, desktop, release-security policy, unsigned build, 68-PE reconciliation, artifact upload and both attestations SUCCESS. Local Wave 6 regression is 1,926 passed / 9 skipped / 0 failed (backend 1,693 / 9 skipped; desktop 233). | Re-run the full workflow on the signed final commit and require it before merge. |
+| CI provenance and SBOM attestations | **PASS for the unsigned audit artifact; NOT a signed release** | Artifact `CreatorOS-Setup-0.8.0.exe` SHA-256 `4641ee50ef154edee66a493f8dd984be674db51e150e4ea6974584d0d04efb48`; provenance attestation `73529845`, CycloneDX SBOM attestation `73529851`, both bound to run `46187421347` and git commit `670ff48`. | Reproduce and verify both attestations for the exact signed release artifact; they do not replace Authenticode or timestamping. |
 | Branch protection / required checks | **PASS (last verified 2026-11-25; not rechecked at `35924e5`)** | `gh api` showed `strict: true`, no force pushes, and required contexts `Backend tests (Windows)` and `Desktop checks (Windows)`. | Recheck immediately before merge; keep the checks required and do not bypass them. |
 
 ## 2. Product-completeness blockers
@@ -40,10 +45,14 @@ would misrepresent the licence. An LGPL build is not a drop-in replacement becau
 **Owner/legal action:** choose one:
 
 1. ship the GPLv3 build with complete corresponding source, build scripts, written offer and notices;
-2. fund an approved LGPL-compatible build and change the encoder path; or
-3. obtain a written distribution approval that covers the exact binary.
+2. fund an approved LGPL-compatible build and change the encoder path;
+3. obtain a written distribution approval that covers the exact binary; or
+4. **preferred proposed route:** do not bundle FFmpeg; require the user to obtain the pinned GPL build
+   and verify its size/SHA-256 locally. See `EXTERNAL_COMPONENTS_FINAL.md`. This avoids conveying the
+   GPL binary, but the owner must still approve the distribution posture and user instructions.
 
-Until then the dependency manifest records `Redistribution status: Blocked for bundling`.
+Until the owner decides, the dependency manifest records `Redistribution status: Blocked for bundling`.
+The proposed route does not change that value, because it does not bundle the component.
 
 ### 2.2 Offline prerequisite handling: verified on request, not automated
 

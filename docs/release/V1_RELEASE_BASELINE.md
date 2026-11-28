@@ -44,8 +44,8 @@ The local, previously tested artifact is:
 | Field | Value |
 | --- | --- |
 | File | `CreatorOS-Setup-0.8.0.exe` |
-| Size | 143,055,052 bytes |
-| SHA-256 | `AD8B7772B6F72AD5D1FC51C196B46308CB20ACD2001F3A0AC420875D073A7A4B` |
+| Size | 139,882,940 bytes |
+| SHA-256 | `A45FFB1E4E499A9C1AE055232774D339E8FE109F52717CF5B42BEFA7C66D7352` |
 | Signature | Not signed |
 | Install scope | Per-user, no administrator prompt |
 | Data on uninstall | Preserved |
@@ -57,12 +57,17 @@ It is **not attached** to the public v0.8.0 release. It predates the licence/NOT
 
 At audit time:
 
-- `CSC_LINK` is unset.
-- `CSC_KEY_PASSWORD` is unset.
-- `TIMESTAMP_URL` is unset.
-- No code-signing certificate for the publisher identity is present.
-- `scripts/sign-release.ps1` supports a PFX or certificate-store thumbprint and verifies the
-  resulting chain and timestamp, but there is no CA-issued publisher certificate to use.
+- No `CSC_LINK`/PFX is accepted by the release build; no PFX password is used.
+- The default TSA is `https://timestamp.digicert.com` through the loopback relay. electron-builder is
+  configured for SHA-256 and RFC 3161 (`signingHashAlgorithms: [sha256]`, HTTPS
+  `rfc3161TimeStampServer`) and fails closed rather than falling back to HTTP; `build-release.ps1`
+  overrides both timestamp fields with the relay URL for the app, uninstaller and outer installer.
+- Electron is pinned to exact `45.4.1` with committed `electron-runtime.hashes.json` and
+  `electronDist: node_modules/electron/dist`; the build verifies the input bytes before packaging.
+- No code-signing certificate thumbprint for the publisher identity is configured.
+- `scripts/sign-release.ps1` supports a certificate-store thumbprint (and an explicit PFX import
+  without argv) and verifies the resulting chain and timestamp, but there is no CA-issued publisher
+  certificate to use.
 - `scripts/sign-release.ps1 -SelfTest` uses a throwaway self-signed certificate only to prove
   the local signing, timestamping and tamper-detection path. It is **not** release signing.
 
@@ -90,7 +95,7 @@ clean-machine evidence.
 | Ollama `0.40.18` | Installed outside the repository; official installer downloaded to ignored `installer_builds/vendor` and verified | Valid, Ollama Inc. (DigiCert), RFC 3161 timestamp | Local model inference |
 | FFmpeg `9.1-essentials_build-www.gyan.dev` | `<DATA_ROOT>\tools\ffmpeg\bin` | Not signed | Media probing, transcode, thumbnails |
 | Python 3.12.10 | Bundled interpreter from python.org install | Valid, Python Software Foundation | Backend |
-| Node/Electron | Build-time only; Electron runtime ships in installer | Vendor signature retained | Desktop shell |
+| Node/Electron | Build-time only; Electron runtime ships in installer | Upstream Electron 45.4.1 is unsigned; input hash-pinned in `electron-runtime.hashes.json`; CreatorOS signs its app shell | Desktop shell |
 
 FFmpeg build facts:
 

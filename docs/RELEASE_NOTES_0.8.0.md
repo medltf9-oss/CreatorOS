@@ -76,18 +76,19 @@ Two supported ways forward:
    powershell -NoProfile -ExecutionPolicy Bypass -File scripts\install-unpacked.ps1 -Launch
    ```
 
-2. **Sign the build** and rebuild:
+2. **Sign the build** and rebuild. This is the current release path; it is not the command that
+   produced the historical 0.8.0 artifact. Install a CA-issued code-signing certificate in the
+   Windows store or hardware token, then run:
 
    ```powershell
-   $env:CSC_LINK = 'C:\path\to\certificate.pfx'
-   $env:CSC_KEY_PASSWORD = '…'
-   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1
+   powershell -NoProfile -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
+     -CertificateThumbprint <thumbprint> -RequireSignature
    ```
 
-   `build-release.ps1` signs the installer, the uninstaller and the app executable, verifies
-   the signature and the chain, and only then writes `SHA256SUMS.txt`. See `docs/CODE_SIGNING.md`,
-   including why signing the app executable does not overwrite a vendor signature here: the Electron
-   npm binary is itself unsigned.
+   PFX/`CSC_LINK` is rejected by the release build so no password or key file reaches a child
+   process. `build-release.ps1` signs the app through `afterPack`, lets electron-builder sign the
+   generated uninstaller, signs the outer installer, verifies the extracted app/uninstaller/installer,
+   and only then writes `SHA256SUMS.txt`. See `docs/CODE_SIGNING.md`.
 
 CreatorOS does not ask you to weaken a security setting: option 1 needs no security change, and option
 2 is the correct long-term fix. Turning Smart App Control off only to run an unsigned build is not a

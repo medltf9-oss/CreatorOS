@@ -6,12 +6,13 @@
     Creates throwaway artifacts and SHA256SUMS.txt files under %TEMP% and proves the guard's contract:
     a valid hash with an allowed unsigned artifact passes, tampered bytes are refused, a missing sums
     file or entry is refused, a duplicate entry is refused, -RequireSignature refuses an unsigned
-    artifact, and unsigned artifacts are refused unless -AllowUnsigned is passed.
+    artifact, unsigned artifacts are refused unless -AllowUnsigned is passed, and -ExpectedPublisher
+    accepts only the exact signer subject.
 
     The unsigned fixture is a minimal but structurally valid PE image with no certificate table, so
     Get-AuthenticodeSignature genuinely reports NotSigned. No signature is ever fabricated: the signed
-    case copies a real signed file that already exists on the machine, and is reported NOT RUN when no
-    such file is found.
+    case copies a real signed file whose RFC 3161 token and chain verify with signtool /tw, and is
+    reported NOT RUN when no such file is found.
 
     Exit code 1 when any case fails, 0 otherwise.
 
@@ -232,12 +233,18 @@ try {
     }
 
     # 10. signed release path: only a real signed, timestamped file is used; never fabricate one.
+    $repoRoot = Split-Path -Parent $scriptsDir
     $signedCandidates = @(
+        (Join-Path $repoRoot 'installer_builds\backend\python.exe'),
+        (Join-Path $repoRoot 'app\backend\.venv\Scripts\python.exe'),
         (Join-Path $env:WINDIR 'System32\WindowsPowerShell\v1.0\powershell.exe'),
         (Join-Path $env:WINDIR 'System32\notepad.exe'),
         (Join-Path $env:WINDIR 'System32\cmd.exe')
     )
+    $pathPython = Get-Command 'python.exe' -ErrorAction SilentlyContinue
+    if ($pathPython) { $signedCandidates += $pathPython.Source }
     $signedSource = $null
+    $signedSubject = $null
     foreach ($candidate in $signedCandidates) {
         if (-not (Test-Path -LiteralPath $candidate)) { continue }
         try {
@@ -245,8 +252,9 @@ try {
         } catch {
             continue
         }
-        if ($candidateSignature.Status -eq 'Valid' -and $null -ne $candidateSignature.SignerCertificate -and $null -ne $candidateSignature.TimeStamperCertificate) {
+        if ($candidateSignature.Status -eq 'Valid' -and $null -ne $candidateSignature.SignerCertificate -and $null -ne $candidateSignature.TimeStamperCertificate -and (Test-Rfc3161Timestamp -Path $candidate)) {
             $signedSource = $candidate
+            $signedSubject = [string]$candidateSignature.SignerCertificate.Subject
             break
         }
     }
@@ -262,8 +270,19 @@ try {
             $result = Assert-ArtifactVerified -Path $artifact -RequireSignature
             if (-not $result.Signed) { throw 'the guard did not report the artifact as signed' }
             if (-not $result.Timestamped) { throw 'the guard did not report the timestamp' }
+            if (-not $result.TimestampVerified) { throw 'the guard did not verify the RFC 3161 token and chain' }
             $result
         } | Out-Null
+
+        Invoke-PassCase 'exact expected publisher accepted' {
+            $result = Assert-ArtifactVerified -Path $artifact -RequireSignature -ExpectedPublisher $signedSubject
+            if ($result.Publisher -cne $signedSubject) { throw 'the guard did not report the exact signer subject' }
+            $result
+        } | Out-Null
+
+        Invoke-RefusalCase 'wrong expected publisher refused' 'publisher subject of Signed-Artifact\.exe does not exactly match' {
+            Assert-ArtifactVerified -Path $artifact -RequireSignature -ExpectedPublisher 'CN=Definitely Wrong, O=Nobody, C=DZ'
+        }
     }
 } finally {
     Remove-Item -LiteralPath $script:tempRoot -Recurse -Force -ErrorAction SilentlyContinue

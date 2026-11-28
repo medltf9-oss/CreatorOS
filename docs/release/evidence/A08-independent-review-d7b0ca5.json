@@ -1,0 +1,70 @@
+{
+  "review_label": "independent technical subagent review",
+  "certification": false,
+  "target_commit": "d7b0ca54d022a3cc5931195828f8ac31c1f51369",
+  "comparison_base": "ca01305a469f27c0159b65cb1f3ef4eeba125cb9",
+  "repository": "D:\\CreatorOS",
+  "report_path": "D:\\P\\wave5\\A08-REVIEW-d7b0ca5.md",
+  "verdict": "NOT APPROVED",
+  "new_defects": [
+    {
+      "id": "NEW-01",
+      "severity": "HIGH",
+      "file": "scripts/release-gate.ps1",
+      "lines": "510-539",
+      "title": "Unauthenticated PE audit report can satisfy release gate",
+      "status": "open-engineering-defect",
+      "summary": "Release gate trusts self-asserted JSON scalar fields (including release_ready and empty failures) without validating the file inventory entries, rerunning audit-installer-pes.ps1, or authenticating/attesting the report. A fabricated report bound to the installer digest can satisfy the gate without establishing signatures of embedded payload."
+    },
+    {
+      "id": "NEW-02",
+      "severity": "HIGH",
+      "file": ".gitleaks.toml",
+      "lines": "8-17 (line 16)",
+      "title": "RSA private-key header allowlist suppresses real RSA private-key findings",
+      "status": "open-engineering-defect",
+      "summary": "Unanchored regex allowlists the standard PEM RSA private-key header as a fake fixture. Real RSA PEM key matches contain this same substring, so the private-key gitleaks rule may be suppressed. Restrict allowlist to the specific fixture path/value."
+    }
+  ],
+  "a08_findings": [
+    {"id":"A08-01","status":"partially-fixed","reason":"Pre-NSIS app signing hook and embedded app/uninstaller verification are present, but no CA-signed release artifact was independently built/extracted; gate also relies on unauthenticated PE summary."},
+    {"id":"A08-02","status":"open-owner-action","reason":"Current candidate remains unsigned; v1.0.0 production artifact, certificate and release acceptance are owner actions."},
+    {"id":"A08-03","status":"fixed-independently-verified","reason":"Build computes full-tree cleanliness and artifact gate binds provenance commit/timestamp to HEAD; build-host/provenance trust remains under A08-08."},
+    {"id":"A08-04","status":"partially-fixed","reason":"Payload verification and PE audit scripts exist, but release gate trusts unauthenticated report rather than proving per-file audit results."},
+    {"id":"A08-05","status":"open-owner-action","reason":"Clean-machine SAC/Defender JSON remains self-asserted and has no trusted collector binding; requires real independent evidence and owner/reviewer decision."},
+    {"id":"A08-06","status":"partially-fixed","reason":"ASAR/fuses/backend tree integrity and packaged override refusal exist; detection is not tamper prevention, per-user install remains user-writable, and file walker skips symlinks/reparse entries."},
+    {"id":"A08-07","status":"partially-fixed","reason":"Exact case-sensitive subject checks replace substring matching, but expected publisher remains caller/environment supplied rather than immutable reviewed identity pin."},
+    {"id":"A08-08","status":"partially-fixed","reason":"Dependency/Electron hashes and unsigned CI attestations are present; no signed protected release job, CI artifact is unsigned, and local provenance does not mitigate compromised build host."},
+    {"id":"A08-09","status":"partially-fixed","reason":"PFX argv exposure and release-build PFX path are addressed; direct signer supports CSC_LINK PFX and production token path was not tested."},
+    {"id":"A08-10","status":"fixed-independently-verified","reason":"Artifact/Release bypass invocation adds failing release.bypass gate; final success requires no failures; static policy test passes."},
+    {"id":"A08-11","status":"partially-fixed","reason":"HTTPS relay and signtool /tw verification are implemented, but public production TSA/certificate signing path was not verified."},
+    {"id":"A08-12","status":"partially-fixed","reason":"Broader scans and CI gitleaks were added, but RSA PEM header allowlist can suppress genuine private-key findings (NEW-02)."},
+    {"id":"A08-13","status":"partially-fixed","reason":"SHA-pinned Actions, hashed FFmpeg and unsigned attestation build exist; there is no protected production signing/release CI path and artifact remains unsigned."}
+  ],
+  "tests": [
+    {
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\\P\\wave5\\.a08-review-snapshot-d7b0ca5\\scripts\\tests\\artifact-guard.tests.ps1'",
+      "exit_code": 0,
+      "result": "artifact guard self-test: 12 passed, 0 failed, 0 NOT RUN (12 cases)"
+    },
+    {
+      "command": "powershell -NoProfile -ExecutionPolicy Bypass -File 'D:\\P\\wave5\\.a08-review-snapshot-d7b0ca5\\scripts\\verify-release-policy.ps1'",
+      "exit_code": 0,
+      "result": "RELEASE POLICY: PASS"
+    },
+    {
+      "command": "git -C /d/CreatorOS diff --check ca01305a469f27c0159b65cb1f3ef4eeba125cb9 d7b0ca54d022a3cc5931195828f8ac31c1f51369",
+      "exit_code": 2,
+      "result": "Whitespace errors: docs/release/PRODUCTION_BUILD_CONFIG.md:171 blank line at EOF; docs/release/evidence/A08-68-pe-inventory-0.8.0.md:6 and docs/release/evidence/A08-WAVE6-FINAL-CLOSURE.md:3-7 trailing whitespace."
+    }
+  ],
+  "not_run": [
+    "Installer build",
+    "Signing or certificate/token use",
+    "Production TSA signing and validation",
+    "Release-gate Artifact/Release with installer artifacts",
+    "Gitleaks scan (binary unavailable in environment)",
+    "node_modules scan"
+  ],
+  "repository_write_policy": "Read-only; no files under D:\\CreatorOS were edited or committed."
+}

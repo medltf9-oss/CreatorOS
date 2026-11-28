@@ -1,0 +1,44 @@
+{
+  "review": "CreatorOS A08 focused re-review (delta only)",
+  "label": "independent technical review (performed in-thread; no delegated subagent spawned); not certification, not release approval, not SAC/Defender acceptance, not owner sign-off",
+  "target": "fe24ec3aece5fce7deafd24335e8825b96d98b0c",
+  "parent": "8c9158f72f6a2538c66a9961f3789f6f1b86f582",
+  "scope": "git diff 8c9158f..fe24ec3 -- scripts/release-gate.ps1",
+  "readOnly": true,
+  "verdict": "CHANGES REQUIRED",
+  "verdictScope": "delta only; not release approval",
+  "priorFindings": {
+    "F-01": {"status": "partially-closed", "severity": "MEDIUM", "note": "[REDACTED PEM HEADER] rejects listed generic forms and 13-20 separators; 21+ separators and P[R]IVATE obfuscation still pass"},
+    "F-02": {"status": "closed", "severity": "MEDIUM", "note": "wildcard evidence exclusion replaced by exact path, exact line-number, SHA-256 allowlist of lines 44 and 63"}
+  },
+  "claims": [
+    {"id": 1, "claim": "RSA guard matches any [REDACTED PEM HEADER] mention", "result": "partly-met"},
+    {"id": 2, "claim": "exact-file, exact-line SHA-256 allowlist for two lines in A08-independent-review-d7b0ca5.md", "result": "met"},
+    {"id": 3, "claim": "no other gate changed", "result": "met"}
+  ],
+  "findings": [
+    {"id": "F-01", "severity": "MEDIUM", "status": "partially-closed", "location": "scripts/release-gate.ps1:331", "summary": "Bounded separator window {0,20}; 21+ spaces between [REDACTED PEM HEADER] bypass the guard (verified). Character-class obfuscation P[R]IVATE KEY bypasses. Fix: '(?i)[REDACTED PEM HEADER]' (verified to reject 21/40 separators and pass current config)."},
+    {"id": "F-02", "severity": "MEDIUM", "status": "closed", "location": "scripts/release-gate.ps1:122-141 and broad-scan filter", "summary": "Path-wide exclusion removed. Helper is bound to one exact path and one integer line, and compares SHA-256 of the trimmed line to two hashes. Only lines 44 and 63 return True."},
+    {"id": "F-03", "severity": "LOW", "status": "residual-carried", "summary": "Revocation not checked (NoCheck); locally trusted self-signed root passes chain check; unchanged by this delta."},
+    {"id": "F-04", "severity": "INFO", "status": "no-new-high-critical", "summary": "No new HIGH or CRITICAL defect in the delta. Helper is read-only; no secret literal added; hashes are digests of benign fixture text."}
+  ],
+  "verifiedChecks": [
+    "PowerShell ParseFile of fe24ec3 release-gate.ps1: 0 errors",
+    "git cat-file -t fe24ec3: commit",
+    "delta diff read: 1 file, 3 hunks",
+    "evidence file worktree equals fe24ec3 (cmp)",
+    "helper true only for lines 44 and 63 of evidence file (86 lines scanned)",
+    "helper false for other lines (0,1,17,999,16x,016,16 extra), other files, json/bak/README, and prefix-smuggled path",
+    "gate RSA regex: rejects literal, RSA\\s+[REDACTED PEM HEADER], 13-20 separators; accepts 21+ separators and P[R]IVATE",
+    "gate RSA regex vs current .gitleaks.toml: no match"
+  ],
+  "notRun": ["full gate run", "verify-release-policy.ps1", "artifact-guard tests", "gitleaks (not installed)", "backend tests", "build", "signing", "PE audit success path", "trusted-chain positive path"],
+  "repoChanges": "none by reviewer; temp files removed; pre-existing working-tree changes untouched",
+  "residualRisks": [
+    "F-01 21+ separator and character-class obfuscation pass the tripwire; gitleaks CI is the only control for those forms",
+    "F-03 revocation not checked; locally trusted self-signed root passes chain check",
+    "working-tree reads of .gitleaks.toml and scripts (R-5)",
+    "R-1 history-scan item from A08-REVIEW-2df1475 not closed by this delta"
+  ],
+  "approvalConditionForDelta": "Change gate line 331 to (?i)[REDACTED PEM HEADER] and re-verify; then delta-only APPROVED. Not release approval."
+}

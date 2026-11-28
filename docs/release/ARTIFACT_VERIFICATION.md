@@ -123,7 +123,9 @@ Assert-ArtifactVerified -Path <artifact> [-ChecksumFile <SHA256SUMS.txt>] [-Allo
 ```
 
 Returns a `PSCustomObject` with `Path`, `Name`, `Sha256`, `ChecksumFile`, `SignatureStatus`,
-`Signed`, `Timestamped` and `Unsigned`.
+`Signed`, `Timestamped`, `TimestampVerified` and `Unsigned`. `Timestamped` only means a timestamp
+certificate is present; `TimestampVerified` requires `signtool verify /pa /tw` to accept the token and
+chain.
 
 Every refusal throws an error whose message starts with `ARTIFACT GUARD:` and names the artifact,
 so callers can report the refusal without executing the file. Refusal cases:
@@ -140,6 +142,7 @@ so callers can report the refusal without executing the file. Refusal cases:
 | invalid signature | `ARTIFACT GUARD: <name> has an invalid Authenticode signature (status=...)` |
 | require mode, unsigned | `ARTIFACT GUARD: -RequireSignature: <name> is not validly signed (status=...)` |
 | require mode, no timestamp | `ARTIFACT GUARD: -RequireSignature: <name> is signed but has no RFC 3161 timestamp ...` |
+| require mode, timestamp token/chain not verified | `ARTIFACT GUARD: -RequireSignature: <name> has a timestamp certificate but signtool /tw did not verify ...` |
 
 ---
 
@@ -157,8 +160,10 @@ and proves:
 - `-RequireSignature` refuses an unsigned artifact;
 - an unsigned artifact is refused without `-AllowUnsigned`;
 - a non-PE file is never accepted by `-AllowUnsigned` either;
-- the signed release path is accepted only when a real validly signed, timestamped file exists on
-  the machine. Otherwise the case prints `[NOT RUN]`; no signature is ever fabricated.
+- the signed release path is accepted only when a real validly signed file exists whose RFC 3161
+  token and chain verify with `signtool /tw`. A legacy-timestamped file (for example `notepad.exe`)
+  is refused even though `Get-AuthenticodeSignature` reports a timestamp certificate. Otherwise the
+  case prints `[NOT RUN]`; no signature is ever fabricated.
 
 The unsigned fixture is a minimal but structurally valid PE image with no certificate table, so
 Authenticode genuinely returns `NotSigned` for it. It is never executed.
@@ -181,9 +186,9 @@ payload, runtime manifest and all three SBOMs to the source commit. The installe
 unsigned and must not be published as a release; the guard refuses it without `-AllowUnsigned`.
 See `docs/release/WAVE5_RELEASE_REPORT.md`.
 
-No CreatorOS Authenticode or RFC 3161 evidence is claimed. The self-test's signed case copies
-Microsoft's signed `powershell.exe` only to exercise the guard's signed branch; it is not evidence
-about a CreatorOS artifact.
+No CreatorOS Authenticode or RFC 3161 evidence is claimed. The self-test's signed case copies a
+real signed file on the machine (in this run, a CA-signed `python.exe`) only to exercise the guard's
+signed branch; it is not evidence about a CreatorOS artifact.
 
 ---
 
@@ -194,9 +199,9 @@ about a CreatorOS artifact.
   remains `scripts/release-gate.ps1`.
 - **It does not bind the SBOM.** The guard consumes `SHA256SUMS.txt`. It does not compare
   `sbom.cdx.json`, its `creatoros:artifact` digest, or the artifact bytes across those records.
-- **Timestamp presence is not a full RFC 3161 audit.** `-RequireSignature` requires
-  `TimeStamperCertificate` and `Status Valid`; it does not independently validate the timestamp
-  token's policy or the certificate chain beyond what `Get-AuthenticodeSignature` reports.
+- **Timestamp presence is not a full RFC 3161 audit.** `-RequireSignature` now runs
+  `signtool verify /pa /tw` and fails when the token or chain is not accepted, but it does not
+  inspect the timestamp policy OID, pin a TSA identity, or revoke-check the TSA certificate.
 - **No publisher identity check.** Any certificate Windows trusts passes `Status Valid`. There is no
   thumbprint or subject allow-list.
 - **Time-of-check/time-of-use window.** The hash and signature cover the bytes at the moment of the

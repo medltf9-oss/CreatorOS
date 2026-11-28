@@ -1,0 +1,67 @@
+{
+  "review_label": "independent technical subagent review (not certification)",
+  "certification": false,
+  "target_commit": "8c9158f72f6a2538c66a9961f3789f6f1b86f582",
+  "parent_commit": "2df1475192e5ab9cce40c38fe8d34d2efbd388ae",
+  "scope": "git diff 2df1475..8c9158f -- scripts/release-gate.ps1 (delta only)",
+  "verdict": "CHANGES REQUIRED",
+  "verdict_scope": "this delta only; not release approval",
+  "findings": [
+    {
+      "id": "F-01",
+      "severity": "MEDIUM",
+      "status": "open",
+      "summary": "RSA guard (scripts/release-gate.ps1:310-311) requires the literal token RSA; a generic allowlist regex such as (?i)-----BEGIN [A-Z ]*[REDACTED PEM HEADER]----- passes rsa-guard, broad scan and tracked-secrets. Claim 3 not met for that form."
+    },
+    {
+      "id": "F-02",
+      "severity": "MEDIUM",
+      "status": "open",
+      "summary": "New path-wide exclusion at scripts/release-gate.ps1:302 (docs/release/evidence/A08-independent-review-* line *) removes broad-scan hits for every file under that prefix. Not in the stated claims. Zero tracked files currently match."
+    },
+    {
+      "id": "F-03",
+      "severity": "LOW",
+      "status": "residual",
+      "summary": "X509Chain check (scripts/release-gate.ps1:82-93, call at :511) uses RevocationMode NoCheck (:86); a self-signed certificate deliberately placed in a trusted root store would pass. Self-signed in-memory cert verified False; null input verified False without throw."
+    },
+    {
+      "id": "F-04",
+      "severity": "LOW",
+      "status": "open",
+      "summary": "RSA guard uses .{0,12} separators and '.' does not match newline; 13 spaces between RSA and PRIVATE evades the guard. Fold into F-01 fix."
+    },
+    {
+      "id": "F-05",
+      "severity": "INFO",
+      "status": "not-verified",
+      "summary": "Gate parses (0 errors) but was not run end to end; exact-publisher, PE-audit and secret gates verified statically only."
+    },
+    {
+      "id": "F-06",
+      "severity": "INFO",
+      "status": "no-action",
+      "summary": "Duplicate $gitleaksConfigPath assignment (:286, :308) is harmless. Delta contains no secret literals; the eight fixture hashes match lines 12-19 of .gitleaks.toml exactly."
+    }
+  ],
+  "tests": [
+    "git rev-parse --verify 8c9158f^{commit} and 2df1475^{commit}: both resolve",
+    "git diff --numstat 2df1475..8c9158f: 1 file, 50 insertions, 7 deletions, no binaries",
+    "PowerShell Parser.ParseFile on 8c9158f:scripts/release-gate.ps1: 0 parse errors",
+    "AST-extracted Test-TrustedCodeSigningCertificate with in-memory self-signed code-signing cert: False; null input: False, no throw",
+    "AST-extracted Test-KnownGitleaksConfigHit: lines 12 and 19 True; lines 0, 21, '3x', trailing-space, and other-file hits False",
+    "Python SHA-256 of trimmed .gitleaks.toml lines: 8/8 fixture hashes match lines 12-19; no unmatched hashes",
+    "RSA guard regex checks: literal, dash, \\s+, RSA-anchored forms True; ordinary text and current .gitleaks.toml False; generic [REDACTED PEM HEADER] form False (bypass)",
+    "RSA guard gap check: 13 real spaces False, 12 real spaces True, newline gap False",
+    "git ls-files under docs/release/evidence/A08-independent-review-*: 0 files",
+    "git status -- scripts/release-gate.ps1: no working-tree change"
+  ],
+  "not_run": [
+    "full release build, signing, installer extraction and PE audit success path",
+    "scripts/verify-release-policy.ps1 and scripts/tests/artifact-guard.tests.ps1",
+    "gitleaks scan (not installed on host)",
+    "backend pytest",
+    "creation of certificates in the Windows certificate store (positive trusted-chain path not exercised)"
+  ],
+  "repository_write_policy": "read-only. No repository files edited, no commits, no signing, no build, no publish, no certificate-store writes. Temporary check scripts were created and removed under C:/Users/bomba/AppData/Local/Temp. Report files written only under D:/P/wave5."
+}

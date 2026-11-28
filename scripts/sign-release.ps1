@@ -11,8 +11,12 @@
 #       what do the current artefacts look like. Changes nothing. Always exits 0.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Sign
-#       Sign the installer (and the uninstaller electron-builder produced), then verify signature and
-#       chain. Reads $env:CSC_LINK and $env:CSC_KEY_PASSWORD. Never prints, copies or commits either.
+#       Re-sign the installer and any loose app copy, then verify signature, chain and RFC 3161
+#       timestamp. The embedded app/uninstaller must already have been signed during packaging;
+#       this command cannot reach bytes already compressed into the installer. Prefer -Thumbprint
+#       (store/token certificate). A PFX named by CSC_LINK is imported into CurrentUser\My with
+#       Import-PfxCertificate, signed by thumbprint, and removed afterwards; the password is never
+#       passed on a command line. Never prints, copies or commits a certificate or password.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Verify -Path <file>
 #       Verify an existing signed artefact: signature status, signer subject, chain, timestamp.
@@ -23,10 +27,10 @@
 #       machinery, NOT that Smart App Control will accept a self-signed binary - it will not.
 #
 # What is never done here:
-#   * CreatorOS.exe (the packaged app) is left alone by default: it is byte-identical to the Electron
-#     vendor binary and carries Electron's Authenticode signature. Re-signing it would replace that
-#     signature, which is what lets the installed app start at all. Pass -IncludeAppExe if you have a
-#     CA-issued certificate and have decided that trade is worth it.
+#   * The Electron npm binary carries NO Authenticode signature. The afterPack hook signs CreatorOS.exe
+#     before NSIS packaging; this script re-signs the loose copy only as a fallback, and that fallback
+#     cannot repair an installer that already embedded an unsigned app. -IncludeAppExe forces the
+#     loose-copy signature even when a signature is already present.
 #   * no certificate, password or .pfx is copied into the repository, and the script refuses to run when
 #     CSC_LINK points inside it.
 #   * no trust store, policy or registry value is modified.
@@ -38,7 +42,10 @@ param(
     [switch]$SelfTest,
     [switch]$IncludeAppExe,
     [string]$Path = '',
-    [string]$TimestampUrl = 'http://timestamp.digicert.com',
+    [string]$TimestampUrl = 'https://timestamp.digicert.com',
+    # SDK 10.0.26100 signtool rejects https:// in /tr. The script therefore forwards the timestamp
+    # request through a loopback relay that validates TLS to this HTTPS TSA. Cleartext TSAs are
+    # refused; /tw still verifies the RFC 3161 token and its chain.
     [string]$Version = '',
     [string]$Thumbprint = ''
 )
@@ -91,17 +98,22 @@ function Get-SmartAppControlState {
 function Get-CscLinkKind {
     $link = $env:CSC_LINK
     if (-not $link) { return 'none' }
-    if (Test-Path $link) {
-        $resolved = (Resolve-Path $link).Path
+    if (Test-Path -LiteralPath $link) {
+        $resolved = (Resolve-Path -LiteralPath $link).Path
+        if ($resolved -match '^\\\\') { return "refused: UNC certificate path $resolved" }
         if ($resolved -like (Join-Path $repo '*')) {
             return "refused: the certificate file lives inside the repository ($resolved)"
+        }
+        $item = Get-Item -LiteralPath $resolved -Force
+        if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            return "refused: reparse-point certificate path $resolved"
         }
         return "file: $resolved"
     }
     if ($link -match '^[A-Za-z]:\\' -or $link -match '^\\\\') {
         return "refused: CSC_LINK points at $link, which does not exist"
     }
-    if ($link.Length -gt 2000) { return 'inline base64 blob (not printed)' }
+    if ($link.Length -gt 2000) { return 'inline base64 blob (not printed; unsupported by -Sign, use a store/token thumbprint)' }
     $thumb = $link -replace '[^0-9A-Fa-f]', ''
     if ($thumb.Length -eq 40) {
         $found = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My -ErrorAction SilentlyContinue |
@@ -115,20 +127,126 @@ function Get-CscLinkKind {
 function Test-TimestampServer {
     if (-not $TimestampUrl) { return 'disabled' }
     try {
-        $uri = [Uri]$TimestampUrl
-        $client = New-Object System.Net.Sockets.TcpClient
-        $task = $client.ConnectAsync($uri.Host, 80)
-        if (-not $task.Wait(4000)) { $client.Close(); return "unreachable (>4s): $TimestampUrl" }
-        $client.Close()
-        return "reachable: $TimestampUrl"
+        # A raw TCP connect can succeed/fail independently of the HTTP proxy signtool uses. Use an
+        # HTTP HEAD through the system proxy and treat any HTTP response as reachable; 405/403 still
+        # proves the endpoint answered. This is an availability probe, not timestamp verification.
+        $request = [System.Net.HttpWebRequest]::Create($TimestampUrl)
+        $request.Method = 'HEAD'
+        $request.Timeout = 8000
+        $request.ReadWriteTimeout = 8000
+        try {
+            $response = $request.GetResponse()
+            $code = [int]$response.StatusCode
+            $response.Close()
+            return "reachable: $TimestampUrl (HTTP $code)"
+        } catch [System.Net.WebException] {
+            if ($_.Exception.Response) {
+                $code = [int]$_.Exception.Response.StatusCode
+                return "reachable: $TimestampUrl (HTTP $code)"
+            }
+            throw
+        }
     } catch { return "unreachable: $TimestampUrl ($($_.Exception.Message))" }
 }
 
+function Start-TimestampRelay {
+    if ($TimestampUrl -notmatch '^https://') {
+        throw "refusing a non-TLS timestamp URL: $TimestampUrl (use an https:// RFC 3161 TSA)"
+    }
+    $node = (Get-Command node -ErrorAction Stop).Source
+    $port = Get-Random -Minimum 49152 -Maximum 60000
+    $out = Join-Path $env:TEMP ("creatoros-tsa-" + [Guid]::NewGuid().ToString('N') + '.out')
+    $err = Join-Path $env:TEMP ("creatoros-tsa-" + [Guid]::NewGuid().ToString('N') + '.err')
+    $process = Start-Process -FilePath $node `
+        -ArgumentList @((Join-Path $repo 'scripts\tsa-proxy.cjs'), '--port', $port, '--target', $TimestampUrl) `
+        -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
+    $url = $null
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Path -LiteralPath $out) {
+            $line = Get-Content -LiteralPath $out -Raw -ErrorAction SilentlyContinue
+            if ($line -match 'READY (http://127\.0\.0\.1:\d+/)') {
+                $url = $Matches[1]
+                break
+            }
+        }
+        if ($process.HasExited) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $url) {
+        if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+        $detail = if (Test-Path $err) { Get-Content $err -Raw } else { 'no relay diagnostics' }
+        throw "the RFC 3161 loopback relay did not start: $detail"
+    }
+    return [pscustomobject]@{ Process = $process; Url = $url; StdOut = $out; StdErr = $err }
+}
+
+function Stop-TimestampRelay {
+    param($Relay)
+    if (-not $Relay) { return }
+    if (-not $Relay.Process.HasExited) { Stop-Process -Id $Relay.Process.Id -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $Relay.StdOut, $Relay.StdErr -Force -ErrorAction SilentlyContinue
+}
+
+function Import-SigningPfx {
+    param([string]$Path)
+    if (-not $env:CSC_KEY_PASSWORD) { throw 'CSC_KEY_PASSWORD must be set to import a PFX certificate (it is read from the environment, never argv)' }
+    $beforeThumbprints = @(Get-ChildItem 'Cert:\CurrentUser\My' -ErrorAction SilentlyContinue | ForEach-Object { $_.Thumbprint })
+    $secure = ConvertTo-SecureString -String $env:CSC_KEY_PASSWORD -AsPlainText -Force
+    try {
+        $imported = Import-PfxCertificate -FilePath $Path -CertStoreLocation 'Cert:\CurrentUser\My' -Password $secure
+    } catch {
+        # Import can fail after adding one or more certificates. Remove only certificates that were
+        # absent before this attempt; never touch a pre-existing certificate.
+        $afterFailure = @(Get-ChildItem 'Cert:\CurrentUser\My' -ErrorAction SilentlyContinue | ForEach-Object { $_.Thumbprint })
+        foreach ($thumbprint in @($afterFailure | Where-Object { $beforeThumbprints -notcontains $_ })) {
+            Remove-Item -Path ("Cert:\CurrentUser\My\" + $thumbprint) -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+    # Only certificates that did not already exist may be removed by the caller. A PFX can contain
+    # the leaf and its chain; importing a certificate that was already present must not delete it.
+    $newThumbprints = @($imported | Where-Object { $_.Thumbprint -and ($beforeThumbprints -notcontains $_.Thumbprint) } | ForEach-Object { $_.Thumbprint })
+    try {
+        $codeSigning = @($imported | Where-Object {
+            $_.HasPrivateKey -and ($_.EnhancedKeyUsageList.ObjectId -contains '1.3.6.1.5.5.7.3.3')
+        })
+        if ($codeSigning.Count -eq 0) { throw 'the PFX has no certificate with a private key and the Code Signing EKU' }
+        return [pscustomobject]@{ Certificate = $codeSigning[0]; Thumbprints = $newThumbprints }
+    } catch {
+        foreach ($thumbprint in $newThumbprints) {
+            Remove-Item -Path ("Cert:\CurrentUser\My\" + $thumbprint) -Force -ErrorAction SilentlyContinue
+        }
+        throw
+    }
+}
+
 function Get-SignatureReport {
-    param([string]$File)
+    param([string]$File, [string]$SignTool = '')
     $signature = Get-AuthenticodeSignature -FilePath $File
     $signer = if ($signature.SignerCertificate) { $signature.SignerCertificate.Subject } else { $null }
     $chain = 'n/a'
+    $timestamp = if ($signature.TimeStamperCertificate) { 'timestamped' } else { 'no timestamp' }
+    $timestampVerified = $false
+    if ($signature.TimeStamperCertificate) {
+        # Get-AuthenticodeSignature proves the signer's signature, not that the RFC 3161 token is
+        # cryptographically valid. signtool /tw does that; it also builds the signer chain, so a
+        # throwaway self-signed certificate correctly fails here even when a TSA answered.
+        if (-not $SignTool) { $SignTool = Find-SignTool }
+        if ($SignTool) {
+            # Native stderr becomes a terminating error under ErrorActionPreference=Stop; an
+            # untrusted self-signed test certificate must fail verification, not abort the audit.
+            $previousErrorAction = $ErrorActionPreference
+            $ErrorActionPreference = 'SilentlyContinue'
+            & $SignTool verify /pa /tw /q $File 2>&1 | Out-Null
+            $verifyExit = $LASTEXITCODE
+            $ErrorActionPreference = $previousErrorAction
+            $timestampVerified = ($verifyExit -eq 0)
+            if (-not $timestampVerified) { $timestamp = 'timestamped (verification failed)' }
+        } else {
+            $timestamp = 'timestamped (signtool unavailable)'
+        }
+    }
     if ($signature.SignerCertificate) {
         try {
             $x509 = New-Object System.Security.Cryptography.X509Certificates.X509Chain
@@ -142,7 +260,8 @@ function Get-SignatureReport {
         Status     = [string]$signature.Status
         Signer     = $signer
         Chain      = $chain
-        Timestamp  = if ($signature.TimeStamperCertificate) { 'timestamped' } else { 'no timestamp' }
+        Timestamp  = $timestamp
+        TimestampVerified = $timestampVerified
     }
 }
 
@@ -172,8 +291,8 @@ if ($Check) {
             Write-Host ("    {0,-32} {1,-12} {2,-14} {3}" -f $report.File, $report.Status, $report.Timestamp, $report.Chain) -ForegroundColor $colour
             if ($report.Signer) { Write-Host "      signer: $($report.Signer)" }
             if ($report.File -eq 'CreatorOS.exe' -and $report.Status -eq 'NotSigned') {
-                Write-Host '      note: the packaged app is byte-identical to the Electron npm binary, which is unsigned' -ForegroundColor Yellow
-                Write-Host '            (nothing is overwritten by signing it: see docs\CODE_SIGNING.md)' -ForegroundColor Yellow
+                Write-Host '      note: the packaged app is unsigned; the afterPack hook should have signed it before NSIS packaging' -ForegroundColor Yellow
+                Write-Host '            (see docs\CODE_SIGNING.md; a post-build signature cannot repair the embedded copy)' -ForegroundColor Yellow
             }
         }
     }
@@ -188,10 +307,11 @@ if ($Verify) {
     if ($targets.Count -eq 0) { Write-Host 'nothing to verify' -ForegroundColor Yellow; exit 1 }
     $bad = 0
     foreach ($target in $targets) {
-        $report = Get-SignatureReport -File $target.FullName
+        $toolForVerify = Find-SignTool
+        $report = Get-SignatureReport -File $target.FullName -SignTool $toolForVerify
         Write-Host ("{0}: {1}" -f $report.File, $report.Status)
         if ($report.Signer) { Write-Host "  signer  : $($report.Signer)" }
-        if ($report.Status -ne 'Valid') { $bad++ }
+        if ($report.Status -ne 'Valid' -or -not $report.TimestampVerified) { $bad++ }
         Write-Host "  chain   : $($report.Chain); $($report.Timestamp)"
     }
     if ($bad -gt 0) {
@@ -208,70 +328,101 @@ if ($Sign) {
     if (-not $tool) { throw 'signtool.exe was not found. Install the Windows SDK signing tools, or keep the unsigned installer and document it.' }
     $link = if ($Thumbprint) { $Thumbprint } else { $env:CSC_LINK }
     if (-not $link) { throw 'no certificate: set CSC_LINK or pass -Thumbprint. Use -Check to see the current state.' }
-    if ($link -match '^[A-Za-z]:\\' -and (Test-Path $link)) {
-        $resolved = (Resolve-Path $link).Path
-        if ($resolved -like (Join-Path $repo '*')) {
-            throw "refusing to sign with a certificate that lives inside the repository ($resolved): move it outside the repository first"
-        }
-    }
-
-    $targets = @()
-    $setup = Join-Path $releaseDir "CreatorOS-Setup-$Version.exe"
-    if (Test-Path $setup) { $targets += $setup }
-    # NSIS writes its uninstaller into the packaged tree; signing it means the uninstall step is also
-    # attributable to the same publisher.
-    foreach ($uninstaller in (Get-ChildItem $releaseDir -Recurse -File -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue)) {
-        $targets += $uninstaller.FullName
-    }
-    $appExe = Join-Path $releaseDir 'win-unpacked\CreatorOS.exe'
-    if (Test-Path $appExe) {
-        $existing = Get-AuthenticodeSignature -FilePath $appExe
-        if ($existing.Status -eq 'Valid' -and -not $IncludeAppExe) {
-            # electron.exe from npm is in fact unsigned (see docs/CODE_SIGNING.md), but if a future
-            # vendor binary is signed, replacing that signature is a decision, not a default.
-            Write-Host "skipping CreatorOS.exe: it already carries a valid signature ($($existing.SignerCertificate.Subject))" -ForegroundColor Yellow
-            Write-Host '  pass -IncludeAppExe to sign it with your certificate instead' -ForegroundColor Yellow
+    $importedPfx = $null
+    $thumb = $null
+    try {
+        if (Test-Path -LiteralPath $link) {
+            $resolved = (Resolve-Path -LiteralPath $link).Path
+            if ($resolved -match '^\\\\') {
+                throw "refusing a UNC certificate path: $resolved. Put the certificate in the Windows store/token or on a local path outside the repository."
+            }
+            if ($resolved -like (Join-Path $repo '*')) {
+                throw "refusing to sign with a certificate that lives inside the repository ($resolved): move it outside the repository first"
+            }
+            $certificateItem = Get-Item -LiteralPath $resolved -Force
+            if ($certificateItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                throw "refusing a reparse-point certificate path: $resolved"
+            }
+            # Import first; sign by thumbprint. This keeps the password out of signtool's argv.
+            $importedPfx = Import-SigningPfx -Path $resolved
+            $thumb = $importedPfx.Certificate.Thumbprint
         } else {
-            $targets += $appExe
-            Write-Host "including CreatorOS.exe (its current signature: $($existing.Status))" -ForegroundColor Cyan
+            $thumb = $link -replace '[^0-9A-Fa-f]', ''
+            if ($thumb.Length -ne 40) {
+                throw 'CSC_LINK is neither an existing PFX path nor a 40-hex certificate thumbprint; base64 PFX blobs are not supported by this script'
+            }
+        }
+
+        $targets = @()
+        $setup = Join-Path $releaseDir "CreatorOS-Setup-$Version.exe"
+        if (Test-Path $setup) { $targets += $setup }
+        # NSIS embeds the uninstaller inside the setup exe; it is not a loose file in the release tree.
+        # If a future builder leaves one loose, sign it too. The embedded copy can only be signed while
+        # electron-builder packs it (build-release.ps1 passes the thumbprint for exactly that reason);
+        # verify the installed copy after a clean install instead of assuming this script covered it.
+        $looseUninstallers = @(Get-ChildItem $releaseDir -Recurse -File -Filter 'Uninstall*.exe' -ErrorAction SilentlyContinue)
+        foreach ($uninstaller in $looseUninstallers) {
+            $targets += $uninstaller.FullName
+        }
+        if ($looseUninstallers.Count -eq 0) {
+            Write-Warning 'NSIS uninstaller is embedded in the installer and is not a loose file; it must be signed by electron-builder at build time. Verify the installed Uninstall CreatorOS.exe before release acceptance.'
+        }
+        $appExe = Join-Path $releaseDir 'win-unpacked\CreatorOS.exe'
+        if (Test-Path $appExe) {
+            $existing = Get-AuthenticodeSignature -FilePath $appExe
+            if ($existing.Status -eq 'Valid' -and -not $IncludeAppExe) {
+                # electron.exe from npm is in fact unsigned (see docs/CODE_SIGNING.md), but if a future
+                # vendor binary is signed, replacing that signature is a decision, not a default.
+                Write-Host "skipping CreatorOS.exe: it already carries a valid signature ($($existing.SignerCertificate.Subject))" -ForegroundColor Yellow
+                Write-Host '  pass -IncludeAppExe to sign it with your certificate instead' -ForegroundColor Yellow
+            } else {
+                $targets += $appExe
+                Write-Host "including CreatorOS.exe (its current signature: $($existing.Status))" -ForegroundColor Cyan
+            }
+        }
+        if ($targets.Count -eq 0) { throw "no artefacts to sign under ${releaseDir}: build first" }
+
+        $relay = $null
+        try {
+            $relay = Start-TimestampRelay
+            $timestampServer = $relay.Url
+            Write-Host "  RFC 3161: $TimestampUrl via $timestampServer (TLS validated upstream)"
+            foreach ($target in $targets) {
+                Write-Host "signing $(Split-Path -Leaf $target)"
+                $attempt = @('sign', '/fd', 'sha256', '/a', '/sha1', $thumb, '/tr', $timestampServer, '/td', 'sha256')
+                & $tool @attempt $target
+                if ($LASTEXITCODE -ne 0) { throw "signtool could not sign and timestamp $target (exit $LASTEXITCODE)" }
+                Write-Host "  timestamped via $TimestampUrl"
+            }
+        } finally {
+            Stop-TimestampRelay -Relay $relay
+        }
+
+        Write-Host ''
+        $bad = 0
+        foreach ($target in $targets) {
+            $report = Get-SignatureReport -File $target -SignTool $tool
+            $ok = ($report.Status -eq 'Valid' -and $report.TimestampVerified)
+            $colour = if ($ok) { 'Green' } else { 'Red' }
+            Write-Host ("{0}: {1} ({2}, {3})" -f $report.File, $report.Status, $report.Chain, $report.Timestamp) -ForegroundColor $colour
+            if (-not $ok) { $bad++ }
+        }
+        if ($bad -gt 0) { throw "$bad artefact(s) did not verify after signing (valid chain and verified RFC 3161 timestamp required)" }
+
+        Write-Host ''
+        Write-Host 'Signed. The SHA256SUMS.txt manifest is now stale for those files: rebuild it with' -ForegroundColor Yellow
+        Write-Host '  powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1  (or re-hash by hand)' -ForegroundColor Yellow
+        Write-Host 'A valid signature does NOT guarantee Smart App Control acceptance: test the installer.' -ForegroundColor Yellow
+        exit 0
+    } finally {
+        if ($importedPfx) {
+            # Remove only the certificates this import created; never enumerate and delete unrelated
+            # certificates that another process may have added while the build was signing.
+            foreach ($certificate in @(Get-ChildItem Cert:\CurrentUser\My -ErrorAction SilentlyContinue | Where-Object { $importedPfx.Thumbprints -contains $_.Thumbprint })) {
+                Remove-Item -Path $certificate.PSPath -Force -ErrorAction SilentlyContinue
+            }
         }
     }
-    if ($targets.Count -eq 0) { throw "no artefacts to sign under ${releaseDir}: build first" }
-
-    $signArgs = @('sign', '/fd', 'sha256', '/a')
-    if (Test-Path $link) {
-        $signArgs += @('/f', (Resolve-Path $link).Path)
-        if ($env:CSC_KEY_PASSWORD) { $signArgs += @('/p', $env:CSC_KEY_PASSWORD) }
-    } else {
-        # A store thumbprint: signtool selects it by /sha1.
-        $signArgs += @('/sha1', ($link -replace '[^0-9A-Fa-f]', ''))
-    }
-    if ($TimestampUrl) { $signArgs += @('/tr', $TimestampUrl, '/td', 'sha256') }
-
-    foreach ($target in $targets) {
-        Write-Host "signing $(Split-Path -Leaf $target)"
-        # The password is passed in the argument array of a native call: it is never echoed, logged or
-        # written to a file by this script. Windows itself may show it in a process listing during the
-        # call, which is the documented limitation of signtool's /p flag.
-        & $tool @signArgs $target
-        if ($LASTEXITCODE -ne 0) { throw "signtool failed for $target (exit $LASTEXITCODE)" }
-    }
-
-    Write-Host ''
-    $bad = 0
-    foreach ($target in $targets) {
-        $report = Get-SignatureReport -File $target
-        $colour = if ($report.Status -eq 'Valid') { 'Green' } else { 'Red' }
-        Write-Host ("{0}: {1} ({2}, {3})" -f $report.File, $report.Status, $report.Chain, $report.Timestamp) -ForegroundColor $colour
-        if ($report.Status -ne 'Valid') { $bad++ }
-    }
-    if ($bad -gt 0) { throw "$bad artefact(s) did not verify after signing" }
-
-    Write-Host ''
-    Write-Host 'Signed. The SHA256SUMS.txt manifest is now stale for those files: rebuild it with' -ForegroundColor Yellow
-    Write-Host '  powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1  (or re-hash by hand)' -ForegroundColor Yellow
-    Write-Host 'A valid signature does NOT guarantee Smart App Control acceptance: test the installer.' -ForegroundColor Yellow
-    exit 0
 }
 
 # ----------------------------------------------------------------------------------------- -SelfTest
@@ -290,8 +441,6 @@ if ($SelfTest) {
     New-Item -ItemType Directory -Path $work -Force | Out-Null
     $cert = $null
     try {
-        $password = [Guid]::NewGuid().ToString('N') + 'Aa1!'
-        $secure = ConvertTo-SecureString -String $password -AsPlainText -Force
         $cert = New-SelfSignedCertificate `
             -Subject 'CN=CreatorOS Self-Test (throwaway)' `
             -CertStoreLocation 'Cert:\CurrentUser\My' `
@@ -301,18 +450,31 @@ if ($SelfTest) {
             -NotAfter (Get-Date).AddDays(1)
         Write-Host "  created throwaway certificate $($cert.Thumbprint)"
 
-        $pfx = Join-Path $work 'selftest.pfx'
-        Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $secure | Out-Null
-
         $copy = Join-Path $work ("copy-" + (Split-Path -Leaf $source))
         Copy-Item $source $copy -Force
         $before = Get-SignatureReport -File $copy
 
-        & $tool sign /fd sha256 /f $pfx /p $password /tr $TimestampUrl /td sha256 $copy | Out-Null
-        if ($LASTEXITCODE -ne 0) {
-            # A self-signed certificate with an unreachable timestamp server still proves the local path.
-            Write-Host '  timestamping failed; retrying without a timestamp' -ForegroundColor Yellow
-            & $tool sign /fd sha256 /f $pfx /p $password $copy | Out-Null
+        $timestampObtained = $false
+        $relay = $null
+        try {
+            $relay = Start-TimestampRelay
+            & $tool sign /fd sha256 /sha1 $cert.Thumbprint /tr $relay.Url /td sha256 $copy | Out-Null
+            if ($LASTEXITCODE -eq 0) {
+                $timestampObtained = $true
+                Write-Host "  timestamped via $TimestampUrl (loopback TLS relay $($relay.Url))" -ForegroundColor Green
+            } else {
+                Write-Host "  timestamp attempt failed via $TimestampUrl" -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "  timestamp relay failed: $($_.Exception.Message)" -ForegroundColor Yellow
+        } finally {
+            Stop-TimestampRelay -Relay $relay
+        }
+        if (-not $timestampObtained) {
+            # Keep testing the local signature/tamper path, but never print PASSED: the RFC 3161 half
+            # of the pipeline is unverified. This is still not release evidence either way.
+            Write-Host '  no RFC 3161 timestamp obtained; testing local signing without one' -ForegroundColor Yellow
+            & $tool sign /fd sha256 /sha1 $cert.Thumbprint $copy | Out-Null
             if ($LASTEXITCODE -ne 0) { throw 'signtool could not sign the copy at all' }
         }
         $after = Get-SignatureReport -File $copy
@@ -347,7 +509,12 @@ if ($SelfTest) {
         }
 
         Write-Host ''
-        Write-Host 'SELF-TEST PASSED: signing, verification, chain building and tamper detection all work.' -ForegroundColor Green
+        if (-not $timestampObtained) {
+            Write-Host 'SELF-TEST INCOMPLETE: local signing, chain building and tamper detection work, but no RFC 3161 timestamp was obtained from any configured TSA.' -ForegroundColor Red
+            Write-Host 'Do not treat this run as proof of the timestamp pipeline. Retry on a network that permits the TSA.' -ForegroundColor Yellow
+            exit 1
+        }
+        Write-Host 'SELF-TEST PASSED: signing, RFC 3161 timestamping, verification, chain building and tamper detection all work.' -ForegroundColor Green
         Write-Host 'This does NOT mean Smart App Control accepts a self-signed installer - it does not.' -ForegroundColor Yellow
         Write-Host 'Only a CA-issued certificate, and an installation test, can establish that.' -ForegroundColor Yellow
         exit 0

@@ -25,6 +25,8 @@ __pycache__/
 dist/
 dist-charts/
 /release/
+# Generated per-build; the backend payload hash manifest is packed into app.asar.
+/app/desktop/electron/integrity-manifest.json
 
 # env
 .env

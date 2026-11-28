@@ -5,6 +5,7 @@
 // userData (which orphans every stored credential).
 const assert = require('node:assert/strict');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { test } = require('node:test');
 
 const paths = require('../electron/paths.cjs');
@@ -23,14 +24,16 @@ test('packaged builds resolve the backend outside the asar archive', () => {
   assert.equal(dir.includes('.asar'), false, 'a backend inside app.asar can never be executed');
 });
 
-test('an explicit backend override wins in every mode', () => {
+test('an explicit backend override is honoured only outside packaged builds', () => {
   const override = path.join('D:', 'CreatorOS', 'app', 'backend');
-  for (const isPackaged of [false, true]) {
-    assert.equal(
-      paths.resolveBackendDir({ env: { CREATOROS_BACKEND_DIR: override }, isPackaged, resourcesPath: RESOURCES, moduleDir: MODULE_DIR }),
-      override,
-    );
-  }
+  assert.equal(
+    paths.resolveBackendDir({ env: { CREATOROS_BACKEND_DIR: override }, isPackaged: false, moduleDir: MODULE_DIR }),
+    override,
+  );
+  assert.equal(
+    paths.resolveBackendDir({ env: { CREATOROS_BACKEND_DIR: override }, isPackaged: true, resourcesPath: RESOURCES, moduleDir: MODULE_DIR }),
+    path.join(RESOURCES, 'backend'),
+  );
 });
 
 test('dev builds resolve the repo checkout relative to electron/', () => {
@@ -104,6 +107,26 @@ test('the renderer is a URL in dev and a file inside the asar when packaged', ()
     kind: 'file',
     target: path.join(MODULE_DIR, '..', 'dist', 'index.html'),
   });
+});
+
+test('packaged navigation rejects arbitrary file URLs and restricts to the renderer target', () => {
+  const rendererTarget = path.join(MODULE_DIR, '..', 'dist', 'index.html');
+  const rendererUrl = pathToFileURL(rendererTarget).href;
+  assert.equal(paths.isAllowedNavigationUrl({ url: rendererUrl, isDev: false, rendererTarget }), true);
+  assert.equal(paths.isAllowedNavigationUrl({ url: `${rendererUrl}#/settings`, isDev: false, rendererTarget }), true);
+  assert.equal(paths.isAllowedNavigationUrl({ url: 'file:///C:/Windows/win.ini', isDev: false, rendererTarget }), false);
+  assert.equal(paths.isAllowedNavigationUrl({ url: 'https://example.com', isDev: false, rendererTarget }), false);
+  assert.equal(paths.isAllowedNavigationUrl({ url: 'http://localhost:5173/setup', isDev: true, devUrl: 'http://localhost:5173' }), true);
+  assert.equal(paths.isAllowedNavigationUrl({ url: 'http://localhost:5174/', isDev: true, devUrl: 'http://localhost:5173' }), false);
+});
+
+test('root containment rejects sibling-prefix paths, traversal and cross-drive escapes', () => {
+  const root = path.join('D:', 'CreatorOS');
+  assert.equal(paths.isWithinRoot(root, root), true);
+  assert.equal(paths.isWithinRoot(root, path.join(root, 'logs', 'backend')), true);
+  assert.equal(paths.isWithinRoot(root, path.join('D:', 'CreatorOS-evil', 'payload.exe')), false);
+  assert.equal(paths.isWithinRoot(root, path.join(root, '..', 'CreatorOS-evil')), false);
+  assert.equal(paths.isWithinRoot(root, path.join('E:', 'CreatorOS', 'logs')), false);
 });
 
 test('the icon resolves from resources when packaged, then from the build directory', () => {

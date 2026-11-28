@@ -19,6 +19,7 @@ const net = require('node:net');
 const path = require('node:path');
 const { createVault } = require('./vault.cjs');
 const { createVaultBroker } = require('./vault-broker.cjs');
+const { verifyBackendIntegrity } = require('./integrity.cjs');
 const shellPaths = require('./paths.cjs');
 
 const ROOT = shellPaths.resolveRoot();
@@ -231,16 +232,17 @@ function createWindow() {
 
   win.once('ready-to-show', () => win.show());
 
+  const renderer = shellPaths.resolveRenderer({ isPackaged: app.isPackaged, moduleDir: __dirname, devUrl: DEV_URL });
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };
   });
   win.webContents.on('will-navigate', (event, url) => {
-    const allowed = isDev ? [DEV_URL] : ['file://'];
-    if (!allowed.some((prefix) => url.startsWith(prefix))) event.preventDefault();
+    if (!shellPaths.isAllowedNavigationUrl({ url, isDev, devUrl: DEV_URL, rendererTarget: renderer.target })) {
+      event.preventDefault();
+    }
   });
 
-  const renderer = shellPaths.resolveRenderer({ isPackaged: app.isPackaged, moduleDir: __dirname, devUrl: DEV_URL });
   if (renderer.kind === 'url') win.loadURL(renderer.target);
   else win.loadFile(renderer.target);
   return win;
@@ -349,8 +351,13 @@ ipcMain.handle('creatoros:importMedia', async (_event, paths) => {
 });
 
 ipcMain.handle('creatoros:openPath', async (_event, target) => {
+  if (typeof target !== 'string' || target.length === 0 || target.length > 4000) {
+    return { ok: false, error: 'invalid path' };
+  }
   const resolved = path.resolve(target);
-  if (!resolved.toLowerCase().startsWith(ROOT.toLowerCase())) return { ok: false, error: 'outside data root' };
+  if (!shellPaths.isWithinRoot(ROOT, resolved, { exists: fs.existsSync, realpath: fs.realpathSync })) {
+    return { ok: false, error: 'outside data root' };
+  }
   const result = await shell.openPath(resolved);
   return { ok: result === '', error: result };
 });
@@ -461,6 +468,27 @@ if (!app.requestSingleInstanceLock()) {
   app.on('second-instance', focusExistingWindow);
 
   app.whenReady().then(async () => {
+    const integrity = verifyBackendIntegrity({
+      isPackaged: app.isPackaged,
+      manifestPath: path.join(__dirname, 'integrity-manifest.json'),
+      backendDir: BACKEND_DIR,
+    });
+    if (!integrity.ok) {
+      const detail = [
+        integrity.reason,
+        integrity.changed && integrity.changed.length ? `changed: ${integrity.changed.join(', ')}` : '',
+        integrity.missing && integrity.missing.length ? `missing: ${integrity.missing.join(', ')}` : '',
+        integrity.extra && integrity.extra.length ? `extra: ${integrity.extra.join(', ')}` : '',
+      ].filter(Boolean).join('\n');
+      log(`integrity check failed: ${detail}`);
+      dialog.showErrorBox(
+        'CreatorOS integrity check failed',
+        `${detail}\n\nThe application will not start its backend. Reinstall CreatorOS from the signed installer.`
+      );
+      app.quit();
+      return;
+    }
+    log(`backend integrity verified (${integrity.checked} files)`);
     await startVault();
     const started = await startBackend();
     createWindow();
@@ -471,8 +499,7 @@ if (!app.requestSingleInstanceLock()) {
         type: 'error',
         title: 'CreatorOS could not start its backend',
         message: state.lastError || 'The backend did not start.',
-        detail: `Data root: ${ROOT}
-Log: ${path.join(ROOT, 'logs', 'backend', 'backend.log')}`,
+        detail: `Data root: ${ROOT}\nLog: ${path.join(ROOT, 'logs', 'backend', 'backend.log')}`,
         buttons: ['Open log folder', 'Close'],
         defaultId: 1,
         cancelId: 1,

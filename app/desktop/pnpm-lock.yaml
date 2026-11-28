@@ -34,7 +34,7 @@ importers:
         specifier: ^10.0.7
         version: 10.0.7
       electron:
-        specifier: ^45.4.1
+        specifier: 45.4.1
         version: 45.4.1(supports-color@10.2.2)
       electron-builder:
         specifier: 26.18.0

@@ -1,0 +1,35 @@
+{
+  "schema": "creatoros.electron-runtime.v1",
+  "version": "45.4.1",
+  "platform": "win32-x64",
+  "files": {
+    "electron.exe": {
+      "size": 249978368,
+      "sha256": "a547b53fbee4dd4adca1a88e215270d06f7cb1e7d333ee402fb3dd677392a87a"
+    },
+    "dxcompiler.dll": {
+      "size": 25779712,
+      "sha256": "fa1a0580c59a4e2303c1c290d7586cb8cc633023c31fefecec8e638cead58ab4"
+    },
+    "electron_wer.dll": {
+      "size": 425472,
+      "sha256": "8227993394c24499cab85d8ecb5c0d86a2d07e1464dd6d78267a146951a54898"
+    },
+    "ffmpeg.dll": {
+      "size": 3097600,
+      "sha256": "f77b7b9c729184323cf4b61f60ab71b77f5eb96cb1aa18cc1a583d10d65a8bc3"
+    },
+    "vk_swiftshader.dll": {
+      "size": 5452800,
+      "sha256": "38cf8048da8182a9c8812060108992f8d3cf77c9332dd5715ec3d8e69722a2c3"
+    },
+    "vulkan-1.dll": {
+      "size": 957440,
+      "sha256": "a31bd7ed53eb08eb3563c5831f7dea2d6a243e31f92a086fc6971a17ee992998"
+    },
+    "resources/default_app.asar": {
+      "size": 110835,
+      "sha256": "eac55d6cfcf4eab7e31a45356567f549ef7eb669e3699226b48a8492ad34f510"
+    }
+  }
+}

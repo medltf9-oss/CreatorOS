@@ -12,12 +12,25 @@ directories:
   output: ../../releases/${version}
   buildResources: build
 
+# Use the hash-pinned Electron 45.4.1 npm distribution instead of a cache download. The release
+# build refuses to package unless the input electron.exe matches electron-runtime.hashes.json.
+electronDist: node_modules/electron/dist
+
+# Sign CreatorOS.exe after the app directory is packed but before NSIS compresses it. Signing the
+# loose win-unpacked copy after electron-builder returns is too late: the installer already contains
+# the old bytes. The hook is a no-op for unsigned development builds and fails a certified build if
+# the app cannot be signed.
+afterPack: build/after-pack.cjs
+
 # What goes into app.asar. The backend is NOT in here: it is an extraResource, because the shell has to
 # spawn an interpreter from an unpacked path, and a process cannot be spawned out of an asar archive.
 files:
   - electron/**/*
   - dist/**/*
   - package.json
+  # Generated immediately before packaging from the exact backend payload. It contains the
+  # SHA-256 of every unpacked backend file and is itself protected by ASAR integrity.
+  - electron/integrity-manifest.json
   - '!**/*.map'
   - '!**/*.test.cjs'
   - '!dist-charts/**'
@@ -46,20 +59,27 @@ extraResources:
 
 asar: true
 asarUnpack: []
-# electron-builder otherwise writes the asar integrity hash into electron.exe, which invalidates the
-# vendor signature. Keeping the signature matters more than the integrity header here: the asar is
-# inside a per-user install directory, and an unsigned exe is blocked by Smart App Control outright.
-disableAsarIntegrity: true
+# Electron embeds the app.asar header hash into CreatorOS.exe before afterPack runs; afterPack then
+# flips the fuses and signs the final executable. The runtime also verifies every unpacked backend
+# file against electron/integrity-manifest.json, which is stored inside the integrity-protected asar.
+disableAsarIntegrity: false
 
 win:
   target:
     - target: nsis
       arch: [x64]
+  # Default to HTTPS and fail closed rather than fall back to cleartext. build-release.ps1
+  # overrides this with a loopback HTTP->HTTPS relay because SDK 10.0.26100 signtool rejects
+  # HTTPS /tr targets; the relay validates TLS and /tw verifies the RFC 3161 token.
+  signtoolOptions:
+    signingHashAlgorithms:
+      - sha256
+    timeStampServer: https://timestamp.digicert.com
+    rfc3161TimeStampServer: https://timestamp.digicert.com
   icon: build/icon.ico
-  # Do NOT rewrite electron.exe's resources. electron-builder would otherwise patch the version block
-  # and the icon into the executable, which invalidates the Authenticode signature Electron ships.
-  # Smart App Control on a clean Windows 11 machine blocks any unsigned executable, so keeping the
-  # vendor signature is what lets the installed app start. The icon the user sees comes from the
+  # Do NOT rewrite resources here. electron-builder would patch the version block and icon into the
+  # executable; the afterPack hook then signs the result. Electron's npm binary is unsigned on this
+  # machine, so there is no vendor signature to preserve. The icon the user sees comes from the
   # shortcut (.lnk, set below) and from the window icon (electron/paths.cjs -> build/icon.ico).
   signAndEditExecutable: false
   # No update feed is configured. If one is added, electron-updater must keep signature
