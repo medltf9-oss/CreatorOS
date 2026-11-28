@@ -86,7 +86,9 @@ file plus line SHA-256); F-01 was only partly closed because the guard still had
 **APPROVED** that one-line delta. Residual R-F01a (LOW): obfuscated regex forms can evade a substring
 tripwire, but gitleaks CI remains the actual key detector. Committed independent-review copies redact
 key-shaped PEM examples; each records its original hash, and `.gitleaksignore` pins only one historical
-unredacted commit line. No review has approved an artifact or release.
+unredacted commit line. A later CI-only change installs gitleaks 8.30.1 directly and verifies its
+published checksum, replacing a wrapper whose asset URL returned 404; it does not relax the scan. No
+review has approved an artifact or release.
 
 ## 4. New defects found in this pass
 
@@ -95,7 +97,7 @@ material and are **not** waived:
 
 - No signed artifact, certificate, token/HSM or public timestamp.
 - No clean SAC-on/Defender-on install, upgrade or uninstall.
-- No independent approval for the `8c9158f` hardening commit or a signed build; the `d7b0ca5` review explicitly rejected that commit, and the `2df1475` approval covered code controls only.
+- No independent approval for a signed build or release. The `d7b0ca5` review rejected that commit; `8c9158f` required changes; only the later code deltas (`2df1475`, `a8fc13c`) and the evidence binding (`7e0ee38`) were approved, all code-control only.
 - ASAR integrity does not authenticate every file inside the ASAR or `extraResources`.
 - A same-user attacker on the build host can still influence inputs; hash pinning reduces but does
   not eliminate this.

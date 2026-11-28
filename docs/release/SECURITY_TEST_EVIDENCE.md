@@ -22,7 +22,7 @@ results, **not** an independent product approval. No CA-signed 1.0.0 artifact ex
 | Electron pin | `pwsh -File scripts/verify-electron-runtime.ps1` | PASS, 7 pinned files |
 | Python payload | `python scripts/backend_lock.py --verify-payload ...` | 32 distributions verified |
 | CI at code commit | GitHub Actions run `46187421347` at `670ff48` | **SUCCESS** |
-| CI at final code commit | GitHub Actions run `46200236347` at `3149be8` | running; superseded by the final docs commit |
+| CI at final code commit | GitHub Actions run `46200958761` at `9098681` | secret job failed only because the pinned gitleaks-action wrapper returned HTTP 404 for its scanner asset; fixed by installing gitleaks 8.30.1 directly and verifying its published SHA-256 |
 
 The 1,693/9 result uses a self-contained seeded root; an earlier run against an empty/stale database
 failed and is discarded.
@@ -66,7 +66,9 @@ failed and is discarded.
 exact-file evidence issue and partly closed the guard; `a8fc13c` changes it to `(?i)PRIVATE.*KEY`,
   which rejects long separator runs. A focused review **APPROVED** that one-line delta; the LOW residual
   is obfuscated regexes, where gitleaks CI is the actual detector. A final focused review **APPROVED**
-  the redacted-evidence binding at `7e0ee38` (commit-scoped approval only).
+  the redacted-evidence binding at `7e0ee38` (commit-scoped approval only). The CI secret job now
+  installs gitleaks 8.30.1 directly and verifies its published checksum instead of using the broken
+  wrapper; this is a test-delivery change, not a relaxation of the scan.
 
 ## 3. 68-PE reconciliation
 

@@ -170,13 +170,14 @@ approval. They were tested locally after the table above was written.
   self-test now accepts the real signer subject and refuses a wrong subject
   (`scripts/tests/artifact-guard.tests.ps1`, 12/12). This tests the guard primitive, not the
   full `release-gate.ps1` path.
-- **A08-12:** `.github/workflows/ci.yml` adds a pinned `gitleaks/gitleaks-action` job on every
-  push/PR. `.gitleaks.toml` allows only exact fake fixtures used by the backend tests and the
+- **A08-12:** `.github/workflows/ci.yml` adds a pinned gitleaks 8.30.1 install and history scan on
+  every push/PR; the downloaded archive is checked against the published SHA-256. `.gitleaks.toml` allows only exact fake fixtures used by the backend tests and the
   historical `dev-token` README example. A local full-history scan (`gitleaks git --log-opts=--all`)
   returned 0 findings with that config. This is commit-time enforcement in CI, in addition to the
   release gate's source scan.
 - **A08-13:** the repository already had Dependabot coverage for npm, pip and GitHub Actions; it
-  remains enabled. The new secret-scan job is commit-SHA pinned like every other `uses:`.
+  remains enabled. The new secret-scan job pins the scanner version and checksum, and its checkout
+  action remains commit-SHA pinned.
 - **Independent-review NEW-01 (HIGH, fixed in `2df1475`):** `release-gate.ps1` no longer trusts a
   pre-existing PE inventory. It executes `audit-installer-pes.ps1 -RequireReleaseReady` against the exact
   installer, requires exit 0, then reconciles all 68 records, unique paths, sizes/hashes, policy counts
