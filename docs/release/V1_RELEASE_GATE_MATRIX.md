@@ -1,57 +1,52 @@
-# v1.0.0 release gate matrix
+# v1.0.0 release gate matrix - final
 
 **Status date:** 2026-11-28
-**Release candidate:** accepted unsigned 0.8.0 build at `35924e5`; Wave 5 code HEAD `386d322`; Wave 6 remediation HEAD `670ff48`; not publishable. Public release remains
-**v0.8.0** (source only).
-**Wave 5 code commit:** `386d322` on `release/v1.0.0-readiness` (PR #7, merged as `ca01305`). The installer was
-built at `35924e5`; `386d322` adds the independent-QA test/comment/doc fixes and does not change
-product code. **Wave 6 remediation:** `670ff48` in draft PR #8; its unsigned audit build is not an accepted candidate.
-**Rule:** a mandatory gate passes only with evidence for the exact release commit and artifact.
-`FAIL`, `BLOCKED`, `NOT RUN` and `UNKNOWN` all block the release. This matrix is the authoritative
-summary; details live in the linked documents.
+**Release:** CreatorOS v1.0.0, Windows x64
+**Code baseline:** `8c9158f72f6a2538c66a9961f3789f6f1b86f582` (exact-publisher guard, CI secret scan, fresh PE audit, RSA allowlist fix, trusted certificate chain)
+**Artifact baseline:** accepted unsigned 0.8.0 at `35924e5`; CI-attested unsigned audit artifact at `670ff48`
+**Public release:** none. The latest published release remains v0.8.0 source-only.
 
-| # | Gate | Status | Evidence | What closes it |
-| ---: | --- | --- | --- | --- |
-| 1 | Source integrity | **PASS at `386d322`** | Source gate **13/13 PASSED** in the Artifact run on 2026-11-27; clean tree at that commit; source SBOM 48 components, serial `b9d20cd7…`, SHA-256 `8722fbd7…`. A fresh-clone rerun was not repeated for this commit; the Wave 4 clean-clone evidence is `b10fe00` | Re-run in a fresh clone for the signed final commit |
-| 2 | CI on the exact commit | **PASS at `670ff48`** | GitHub Actions run `46187421347` at Wave 6 commit `670ff48`: **SUCCESS** for backend, desktop, release-security policy, unsigned build, 68-PE reconciliation, artifact upload and both build-provenance/SBOM attestations. Attested artifact SHA-256 `4641ee50...fb48`. The prior accepted-code run `45995301334` at `386d322` was also green | Re-run on the signed final commit |
-| 3 | Backend/frontend tests | **PASS at `670ff48`** | CI at `670ff48`: backend **1,693 passed, 9 skipped, 0 failed**; desktop **233 passed, 0 failed**; combined **1,926 passed, 9 skipped, 0 failed**. Wave 6 local regression reached the same totals with a seeded database; setup E2E passed. The accepted-code baseline was backend 1,672/30 and desktop 227 at `386d322` | Re-run on the signed final commit |
-| 4 | Typecheck, build, lint | **PASS at `670ff48`** | CI at `670ff48` passed typecheck, unit tests, production bundle, lint, release-security policy and a clean unsigned release build with 68-PE reconciliation. `scripts\e2e_setup.py`/`scripts\normalize_eol.py` retain pre-existing findings outside the product lint scope | Re-run on the signed final commit |
-| 5 | CA-issued certificate | **BLOCKED** | No CA-issued certificate with a private key in either Windows store and no thumbprint configured; `sign-release.ps1 -Check` reports no signing certificate. The production build rejects PFX environment aliases and requires a store/token thumbprint; the separate signing script can import a PFX only for a throwaway test and cleans it up. | Owner orders a certificate (`OWNER_CERTIFICATE_ACTION.md`) |
-| 6 | Private-key protection | **BLOCKED** | No token, HSM or signing service exists | Certificate issued to hardware or a CA signing service |
-| 7 | Signature inventory | **PASS (baseline); NOT RUN on a signed candidate** | `docs/release/SIGNATURE_INVENTORY.md` and `docs/release/evidence/A08-68-pe-inventory-0.8.0.json`: **68 installer-inclusive PE files**, 44 valid vendor signatures, 24 unsigned. The 24 are the installer, `CreatorOS.exe`, generated uninstaller, seven NSIS plugin DLLs, five Electron DLLs, eight `.pyd` files and `elevate.exe`. All 68 are reconciled; 21 vendor/NSIS files are intentionally unsigned | Regenerate on the packaged release candidate; run `audit-installer-pes.ps1 -RequireReleaseReady` and `verify-installer-payload.ps1 -RequireSignature` |
-| 8 | Authenticode on every CreatorOS-owned PE | **NOT RUN (production); throwaway path PASS** | No CA-signed build exists. A throwaway self-signed NSIS build proved the `afterPack` hook signs `CreatorOS.exe` before NSIS compression, electron-builder signs the embedded uninstaller at pack time, and `sign-release.ps1` can re-sign the outer installer; `verify-runtime-hardening.cjs` parses the signed PE. Policy: sign the installer, app shell and NSIS uninstaller. `verify-installer-payload.ps1` extracts the app/uninstaller and checks signatures, timestamps and app-hash equality; `audit-installer-pes.ps1 -RequireReleaseReady` checks all 68 PEs. Install harnesses refuse an artifact unless its bytes match `SHA256SUMS.txt` and its signature satisfies `-RequireSignature` | Sign installer + app + uninstaller with the CA certificate; verify all three on the installed tree; run `audit-installer-pes.ps1 -RequireReleaseReady`, `audit-signing-targets.ps1 -RequireReleaseReady` and `verify-installer-payload.ps1 -RequireSignature` |
-| 9 | RFC 3161 timestamp | **BLOCKED (public TSA)** | No CA signing certificate; public 443 egress is blocked. The release path is fail-closed with SHA-256 `/tr` HTTPS and a loopback relay; a direct builder run with the HTTPS config fails with `Invalid Timestamp URL` rather than falling back to HTTP. A local TLS upstream test passed, but no public TSA signature was obtained in this cycle; the current `-SelfTest` returns INCOMPLETE after the timestamp attempt fails. | `/tr` + `/td SHA256` after CA signing; verify the token/chain with `/tw` |
-| 10 | Publisher identity matches owner approval | **BLOCKED** | Publisher name not yet chosen | Owner approves the exact subject (`OWNER_CERTIFICATE_ACTION.md` §2) |
-| 11 | Smart App Control enforced | **BLOCKED** | Audit machine: build 26300, `VerifiedAndReputablePolicyState = 0` (off); assembler refuses | Clean SAC-on machine installs the signed artifact |
-| 12 | Defender active, no detection, no exclusions | **UNKNOWN** | Capture tooling exists (`capture-security-state.ps1`); the audit machine is not the clean test environment | Run the capture on the clean SAC-on machine during acceptance |
-| 13 | SmartScreen behaviour | **NOT RUN** | No signed, published asset exists; no claim is made | Record the actual prompt on the clean machine; do not promise "no warnings" |
-| 14 | Clean install of the exact artifact | **BLOCKED** | Depends on #5, #11 and the final artifact | Install the downloaded signed installer on the clean machine |
-| 15 | App startup and health | **PASS for the Wave 5 payload; INSTALL NOT RUN** | Fresh payload 2,645 files / 62,520,376 B / 33 distributions / 0 development-only; inventory exit 0; bundled `creatoros version` 0.8.0, migrate to head `b8c9d0e1f2a3`, `/health/live` live. No install was run against the `a45ffb1e…` installer; the 17/17 `verify-install.ps1` result belongs to the older `AD8B7772…` artifact | Run `verify-install.ps1 -Uninstall` on the signed candidate; on the clean no-tools machine follow `FINAL_ACCEPTANCE_RUNBOOK.md` instead of `production-health.ps1` |
-| 16 | Prerequisites: versions, hashes, signatures, consent | **TOOLING PASS; FINAL NOT RUN; D-7/D-8 CLOSED** | `prerequisites.v1.json` pins Ollama, FFmpeg and ffprobe as three components with exact sizes and SHA-256. Presence is stat-only; detection never executes FFmpeg. Ollama consent is rendered, recorded through `POST /setup/prerequisites/ollama/consent`, required before the download link and included in completion audit metadata. D-7/D-8 are closed with regression tests; the owner gates in #18/#19 still decide redistribution | Verify the exact prerequisite bytes during clean-machine acceptance |
-| 17 | Data preservation across upgrade/uninstall | **PASS for the superseded 0.8.0 build; NOT RUN for the Wave 5 candidate** | The 17/17 install/uninstall data-root result belongs to the superseded `AD8B7772…` installer. `production-health.ps1` verifies installer bytes and signature before upgrade/uninstall, but it has not been run against `a45ffb1e…` | Run `verify-install.ps1 -RequireSignature -Uninstall` on the signed candidate. The 0.8.0-to-1.0.0 upgrade leg is **non-SAC** because 0.8.0 is unsigned; use `FINAL_ACCEPTANCE_RUNBOOK.md` §8 |
-| 18 | FFmpeg rights | **BLOCKED** | GPLv3 build with libx264, `approved_for_bundling: false`; no written redistribution approval or corresponding-source plan. `DISTRIBUTION_DECISIONS.md` records the GPLv3 questions; `EXTERNAL_COMPONENTS_FINAL.md` proposes the present-only route with no conveyance | Owner approves the present-only external prerequisite (recommended), a user-consented verified download, compliant redistribution with corresponding source, or an alternative build |
-| 19 | Ollama rights | **BLOCKED** | Official installer verified but `approved_for_bundling: false`; no written redistribution approval. The model weights and GPU runtimes are separate licences and are not covered by Ollama's MIT code licence (`DISTRIBUTION_DECISIONS.md`) | Owner obtains written approval for the exact installer plus runtime inventory, or keeps the official-source online route |
-| 20 | Offline/online payload measured | **BLOCKED (measurements complete)** | Wave 5 0.8.0 installer 139,882,940 B; backend payload 62,520,376 B in 2,645 files; Ollama installer 1,953,587,080 B; FFmpeg pair 220,965,888 B. Total **2,314,435,908 B**, which is **166,952,260 B over** GitHub's 2,147,483,648-byte per-file limit. The preferred present-only/official-download route keeps the installer at ~139.9 MB and avoids the limit; it still needs owner approval in #18/#19 | Owner approves the external route in `EXTERNAL_COMPONENTS_FINAL.md`; then measure the real 1.0.0 installer |
-| 21 | SBOM (source, prerequisites and distribution) | **PASS for the Wave 5 0.8.0 candidate; NOT RUN FOR 1.0.0** | Source 48 components, serial `b9d20cd7…`, SHA `8722fbd7…`; prerequisites 3 components, SHA `eda64f9f…`; artifact 51 components (33 Python), serial `ca732e3e…`, SHA `3442b0cc…`. Artifact binds installer `a45ffb1e…`, payload tree `0475d2b1…`, 2,645 files, runtime manifest `e6b25a84…` and source commit `35924e5`. The gate re-ran the inventory: 0 absent in either direction. The old 2,644/2,645 mismatch is closed | Generate and attach all three documents for the signed 1.0.0 release commit and artifact |
-| 22 | Checksums for final assets | **PASS for the 0.8.0 rebuild; FINAL NOT RUN** | `artifact.manifest-scope` re-hashes every file named in `SHA256SUMS.txt`; the Wave 5 installer (`a45ffb1e…`, 139,882,940 B) and blockmap match the manifest. No final 1.0.0 assets exist yet | Publish `SHA256SUMS.txt` for the installer/blockmap and record SBOM digests separately in the release evidence |
-| 23 | Screenshots | **NOT RUN** | None captured from a 1.0.0 build | Capture 10–14 genuine screenshots from the installed release candidate |
-| 24 | README and release metadata | **PARTIAL** | 0.8.0 README is accurate for the source release; no v1.0.0 notes, download table or gallery | Write the v1.0.0 README/release notes after the artifact exists |
-| 25 | Published asset re-downloaded and hashed | **BLOCKED** | No v1.0.0 release | Download the public asset on a second machine, hash-match, re-install |
-| 26 | `v1.0.0` tag on the approved commit | **BLOCKED** | Gates 5–25 are not closed | Tag only after every mandatory gate passes |
+A gate passes only with evidence for the exact release commit **and** artifact. `FAIL`, `BLOCKED`,
+`NOT RUN` and `UNKNOWN` all block publication. This matrix supersedes earlier status tables but does
+not replace the underlying evidence files.
+
+| # | Gate | Status | Evidence and what still closes it |
+| ---: | --- | --- | --- |
+| 1 | Source integrity | **PARTIAL** | Code tree at `8c9158f`; `verify-release-policy.ps1` PASS. A final source-gate run and source SBOM must be produced at the eventual release commit. |
+| 2 | CI on the exact commit | **PARTIAL** | Run `46187421347` at `670ff48` was green end-to-end, including unsigned build and attestations. Run `46189979002` at docs-only `949dada` was green. The new secret-scan job and `8c9158f` need a fresh CI run. |
+| 3 | Backend/frontend tests | **PASS at `670ff48`** | Backend 1,693 passed/9 skipped; desktop 233 passed; combined 1,926/9. No product code changed after `670ff48`; the RSA-fixture test passes 19/19 in `8c9158f`. Re-run at final head. |
+| 4 | Typecheck, build, lint, policy | **PASS at `670ff48`** | Typecheck, unit tests, production bundle, lint and release policy passed. New artifact-guard tests 12/12. |
+| 5 | CA-issued certificate | **BLOCKED** | No certificate in the store; `sign-release.ps1 -Check` finds none. Owner must order and validate one. |
+| 6 | Private-key protection | **BLOCKED** | No token/HSM/CA signing service exists. |
+| 7 | Signature inventory | **PASS (baseline); NOT RUN on signed candidate** | 68 PEs: 44 valid, 24 unsigned, 3 first-party, 21 vendor-allowed, 0 policy failures. The gate now re-runs the audit and reconciles every record; regenerate on signed 1.0.0. |
+| 8 | Authenticode on every CreatorOS PE | **NOT RUN (production)** | Throwaway self-signed test proved app/uninstaller/outer signing order. No CA signature. |
+| 9 | RFC 3161 timestamp | **BLOCKED (public TSA)** | Fail-closed HTTPS relay exists; public 443 blocked in this environment. A real signed token/chain must be verified with `/tw`. |
+| 10 | Publisher identity matches owner approval | **BLOCKED** | Exact subject not chosen. |
+| 11 | Smart App Control enforced | **BLOCKED** | Audit machine reports `VerifiedAndReputablePolicyState = 0`; needs a SAC-on machine. |
+| 12 | Defender active, no detection/exclusions | **UNKNOWN** | No clean-machine capture. |
+| 13 | SmartScreen behaviour | **NOT RUN** | No signed/published asset. Record the actual prompt; do not promise no warning. |
+| 14 | Clean install of exact artifact | **BLOCKED** | Depends on gates 5, 11 and a signed 1.0.0 installer. |
+| 15 | App startup and health | **PASS for 0.8.0 payload; INSTALL NOT RUN** | Payload 2,645 files/62,520,376 B, 32 distributions, `/health/live`; no install of the signed candidate. |
+| 16 | Prerequisites: versions, hashes, signatures, consent | **TOOLING PASS; FINAL NOT RUN** | `prerequisites.v1.json` pins Ollama 0.40.18 and FFmpeg/ffprobe 9.1; presence is stat-only; Ollama consent recorded. Verify exact bytes on the clean machine. |
+| 17 | Data preservation across upgrade/uninstall | **PASS for superseded build; NOT RUN** | 17/17 result belongs to older `AD8B7772...`; rerun on signed 1.0.0, labelled non-SAC for the 0.8.0 leg. |
+| 18 | FFmpeg rights | **BLOCKED** | GPLv3 build, `approved_for_bundling:false`; owner must approve present-only external route, verified download or compliant redistribution. |
+| 19 | Ollama rights | **BLOCKED** | Official installer verified but `approved_for_bundling:false`; owner must approve official-source consent route or redistribution. |
+| 20 | Offline/online payload measured | **BLOCKED (measured)** | Bundle total 2,314,435,908 B, 166,952,260 B over GitHub's 2 GiB limit. Preferred external route keeps installer ~140 MB. |
+| 21 | SBOMs | **PASS for 0.8.0; NOT RUN for 1.0.0** | Source 48 (SHA `8722fbd7...`), prerequisites 3 (`eda64f9f...`), artifact 51 (`3442b0cc...`). Regenerate for signed 1.0.0. |
+| 22 | Checksums for final assets | **PASS for 0.8.0 evidence; FINAL NOT RUN** | Baseline installer/blockmap hashes verified; no 1.0.0 assets. |
+| 23 | Screenshots | **NOT RUN** | No 1.0.0 build. Capture 10-14 genuine screenshots from the installed candidate. |
+| 24 | README/release metadata | **PARTIAL** | 0.8.0 README is accurate; 1.0.0 notes exist only as planned, not published. |
+| 25 | Published asset re-downloaded and hashed | **BLOCKED** | No v1.0.0 release asset. |
+| 26 | `v1.0.0` tag on approved commit | **BLOCKED** | Gates 5-25 not closed. |
 
 ## Summary
 
-- **Passing now:** source integrity and the local full regression at `386d322`; D-5..D-13 tooling
-  and tests; runtime manifest; source/prerequisites/artifact SBOMs and their bindings; payload
-  inventory; artifact manifest; build provenance; signature inventory baseline.
-- **Artifact gate on the unsigned 0.8.0 baseline:** **24 passed, 7 failed**. The failures are the
-  missing certificate, publisher, signature, timestamp and `signtool` verification, plus exact-HEAD
-  provenance and the dirty operations tree. No signing gate passes.
-- **Blocked by the owner:** certificate and publisher identity, clean SAC-on machine, FFmpeg
-  redistribution, Ollama redistribution and the payload design.
-- **Not started because no signed artifact exists:** Authenticode, timestamp, clean install,
-  Defender/SmartScreen evidence, published-asset verification and the tag. CI at `386d322` is
-  green (run `45995301334`), but that is not a signed-release pass.
+- **Passing now:** regression suite, typecheck/build/policy, CI at `670ff48`, 68-PE baseline, SBOMs
+  for 0.8.0, artifact-guard tests, secret history scan.
+- **Blocked by owner:** certificate/identity, clean SAC-on machine, FFmpeg route, Ollama route,
+  independent review, release approval.
+- **Blocked by absent artifact:** real Authenticode, public RFC 3161, SmartScreen, clean install,
+  upgrade/uninstall, screenshots, published-asset verification, tag.
+- **No gate 5-14 or 18-20, 23-26 passes.** Publication is not authorised.
 
-The release stays at **v0.8.0** until the blocked and not-run gates pass. The Wave 5 candidate is
-a real unsigned build, not a releasable artifact.
+**Final verdict: NOT READY.**

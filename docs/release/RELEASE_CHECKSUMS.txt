@@ -1,0 +1,94 @@
+# CreatorOS v1.0.0 release checksums
+
+**STATUS: NO v1.0.0 RELEASE ASSET EXISTS.** This file does not checksum a v1.0.0 installer,
+blockmap, SBOM or signature because none has been produced. Publication is not authorised.
+
+Generated: 2026-11-28
+
+## No v1.0.0 artifact
+
+| Asset | State |
+| --- | --- |
+| `CreatorOS-Setup-1.0.0.exe` | **absent** |
+| v1.0.0 blockmap | **absent** |
+| v1.0.0 SBOMs | **absent** |
+| v1.0.0 Authenticode signature / RFC 3161 token | **absent** |
+| v1.0.0 tag / GitHub release | **absent** |
+
+Do not add a placeholder hash for any of these. A real `RELEASE_CHECKSUMS.txt` for 1.0.0 must be
+generated from the final signed artifacts and independently verified by re-downloading them.
+
+## Accepted unsigned 0.8.0 baseline (historical, not a release candidate)
+
+| Field | Value |
+| --- | --- |
+| File | `CreatorOS-Setup-0.8.0.exe` |
+| Size | 139,882,940 bytes |
+| SHA-256 | `a45ffb1e4e499a9c1ae055232774d339e8fe109f52717cf5b42befa7c66d7352` |
+| Authenticode | `NotSigned` |
+| Location | accepted local backup outside this repository (`D:\P\wave5\accepted-0.8.0-backup`) |
+
+This hash is historical evidence only. The file in `releases/0.8.0` on the audit machine was later
+rebuilt by a throwaway self-signed test and is **not** the accepted baseline; do not compare against it.
+
+## CI-attested unsigned audit artifact (not a release candidate)
+
+| Field | Value |
+| --- | --- |
+| File | `CreatorOS-Setup-0.8.0.exe` |
+| Size | 139,882,940 bytes |
+| SHA-256 | `4641ee50ef154edee66a493f8dd984be674db51e150e4ea6974584d0d04efb48` |
+| Authenticode | `NotSigned` |
+| Build provenance | `https://github.com/medltf9-oss/CreatorOS/attestations/73529845` |
+| SBOM attestation | `https://github.com/medltf9-oss/CreatorOS/attestations/73529851` |
+
+GitHub attestations are CI provenance/SBOM statements, **not** Authenticode and not release approval.
+
+## Evidence documents
+
+```text
+ec4f6c1a5055560c1bfa463541d846421457eb15a8fc7834e675a0ee22690c54  docs/release/FINAL_SECURITY_REVIEW.md  (8648 B)
+e3f3d2d65bc3caaf1a0ab6719e519d567ad7043b9591ba47cacb943f59da2923  docs/release/V1_RELEASE_GATE_MATRIX.md  (5526 B)
+c79e5463ea3a3d67a0ffaf83e50f5c719e7b2ff8da4aa9e7849893f03bbf8fd5  docs/release/OWNER_ACTION_PACKAGE.md  (7340 B)
+529fb492fca61624845adb8670f012f361c03bbf69e68f376b0377f43724e3a1  docs/release/PRODUCTION_SIGNING_RUNBOOK.md  (6264 B)
+99241cbc6046fff628a3ab2436944c85d0252f8fe90f901d85ed86d3432dd36e  docs/release/CLEAN_MACHINE_ACCEPTANCE.md  (5528 B)
+3d22fd82f9a4bab181b9e0b9fdb8ae35e6ac8bdd1145a7cee4748e0275e17c97  docs/release/ARTIFACT_PROVENANCE.md  (3583 B)
+2f26443d33f20662a56ff24082d182384a929ec7fbd8021f206aaaafffd88fcf  docs/release/DISTRIBUTION_AND_LICENSING.md  (3846 B)
+b3e171c01b43373655165b633fef7ff28e98909c09623afef2e82f8af28d5aa3  docs/release/SECURITY_TEST_EVIDENCE.md  (6930 B)
+b9905537cba25ad0cf468bcbe06f4255d988aa77ae0ae1d2bd736c28e318e302  docs/release/PRODUCTION_BUILD_GUIDE.md  (3998 B)
+879e5eda39602c3d445b048e9e5491922c1c57219efa39fd3904bebb6b7fb3f6  docs/release/RELEASE_NOTES_1.0.0.md  (3105 B)
+ed82d3667a6fc14d48fe8669aa1d75b0fc8e4218007d718367a0897d26cb0e8a  docs/release/FINAL_RELEASE_VERDICT.md  (3971 B)
+bab017b9acf793be7fffc7906d71004590b41c684a055479d383df316427b975  docs/release/FINAL_PR_BODY.md  (3558 B)
+e8d7f07bd47518bba102f279da818af2c9ce15a1d81dd33a38143da6b0dccb04  docs/release/FINAL_68_PE_INVENTORY.json  (38980 B)
+622e06074db8419ba34f96ca6c509b4c88791d6b1904b955e01d459d4ef22e22  docs/release/FINAL_68_PE_INVENTORY.md  (11518 B)
+0779c13b36a39af9ff44db9ef90d2cd307af395dd8c5a2b036dd47295af8cc6b  docs/release/evidence/A08-independent-review-d7b0ca5.md  (14138 B)
+6234127662250b3d8ca7074d1abcdddcc25039d89adbb87bd375af2bdfe9fa75  docs/release/evidence/A08-independent-review-d7b0ca5.json  (5604 B)
+39566f2282397a6a355a9a8c8fd066a8a552f8c1183f7ca67dcb1c12304ed324  docs/release/evidence/A08-68-pe-inventory-0.8.0.json  (55427 B)
+edba5a07c568014f401b501c259c45a815b6ecc48a8eca985536d8c83dfe41bc  docs/release/evidence/A08-68-pe-inventory-0.8.0.md  (10858 B)
+176c78b022992e7602dbe077f1ce4b55773583845fec471b23f45d69c469709e  docs/release/evidence/A08-WAVE6-FINAL-CLOSURE.md  (13211 B)
+5e40a1b370a53124e9814da06ebd984826103fa5f464fd06562c4b7b4ada9537  docs/release/A08_FINDINGS_DISPOSITION.md  (28337 B)
+```
+
+## SBOM hashes (0.8.0 artifact)
+
+```text
+8722fbd7e46a670373aca279e9c37cab8e56ec2fae105a5e10a48b657df7c113  releases/0.8.0/sbom-source.cdx.json
+eda64f9f305da76413eab06902171914b842124404ef3aeeb27aa1c71ede0954  releases/0.8.0/sbom-prerequisites.cdx.json
+3442b0cc34431eaf20311560fb13431e028a729af55d2b7a9ec59a135c035e1a  releases/0.8.0/sbom.cdx.json
+```
+
+These are the committed 0.8.0 SBOM digests from the accepted baseline; they are not 1.0.0 SBOMs.
+
+## Verification rule
+
+Only a hash recorded here for a **published, signed** asset may be used for user verification. Today
+there is no such asset. Verify any future file with:
+
+```powershell
+Get-FileHash .\CreatorOS-Setup-1.0.0.exe -Algorithm SHA256
+Get-AuthenticodeSignature .\CreatorOS-Setup-1.0.0.exe | Format-List *
+& signtool verify /pa /all /tw /v .\CreatorOS-Setup-1.0.0.exe
+```
+
+Then re-download it from the published URL and repeat. A local build or a GitHub attestation alone is
+not release evidence.

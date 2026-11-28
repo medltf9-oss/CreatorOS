@@ -1,9 +1,9 @@
-﻿# A08 complete installer-inclusive PE inventory
+# A08 complete installer-inclusive PE inventory
 
 Generated: 2026-11-27T15:15:26.9593274Z
 Installer: CreatorOS-Setup-0.8.0.exe
 Installer SHA-256: a45ffb1e4e499a9c1ae055232774d339e8fe109f52717cf5b42befa7c66d7352
-Expected publisher: 
+Expected publisher:
 
 PE files: 68 (signed Valid: 44, unsigned: 24, first-party: 3, allowed unsigned vendor: 21)
 

@@ -1,10 +1,14 @@
 # Wave 6 A08 closure report
 
-**Date:** 2026-11-28  
-**Verdict:** **NOT APPROVED** - implementation and CI evidence are complete for the code-owned items, but no independent reviewer has examined the remediated code or the 68-PE/signing evidence, and the release is unsigned.  
-**Code commit:** `670ff48e5970be08feb2952c60f6bb4f90c57eb1`  
-**Branch / PR:** `release/v1.0.0-readiness`, draft PR #8, base `ca01305`  
-**A08 report:** `docs/release/evidence/A08-final-security-review-8849c34.md` (audited `8849c34`; verdict NOT APPROVED; preserved verbatim).  
+**Date:** 2026-11-28
+
+**Verdict:** **NOT APPROVED** - implementation and CI evidence are complete for the code-owned items, but an independent subagent review of `d7b0ca5` found two HIGH control defects (fixed in `2df1475`; focused re-review approved their closure), no signed artifact exists and the owner gates remain open.
+
+**Code commit:** `8c9158f72f6a2538c66a9961f3789f6f1b86f582` (`670ff48e5970be08feb2952c60f6bb4f90c57eb1` is the last product-code build; `d7b0ca5` added the exact-publisher guard test and CI secret scan; `2df1475` closed two independent-review HIGH defects; `8c9158f` refuses untrusted certificate chains and tightens the secret fixture/RSA guards)
+
+**Branch / PR:** `release/v1.0.0-readiness`, draft PR #8, base `ca01305`
+
+**A08 report:** `docs/release/evidence/A08-final-security-review-8849c34.md` (audited `8849c34`; verdict NOT APPROVED; preserved verbatim).
 **Attestation run:** `46187421347` - SUCCESS end to end.
 
 This report does not overturn the independent A08 report and does not close any finding on the owner's behalf. It records what was fixed, what CI actually proved, and what remains blocked.
@@ -19,12 +23,12 @@ This report does not overturn the independent A08 report and does not close any 
 | A08-04 | **Partially fixed** | Complete installer-inclusive 68-PE audit: outer installer, app, uninstaller, seven NSIS plugins, Electron binaries, `elevate.exe`, eight native `.pyd`; JSON/Markdown with SHA-256, signer, timestamp and policy class. Baseline and final CI both report 68 / 44 signed / 24 unsigned / 3 first-party / 21 allowed unsigned vendor. | Independent reviewer must re-run on the final CA-signed artifact. |
 | A08-05 | **Still blocked** | Audit machine reports SAC `VerifiedAndReputablePolicyState = 0` (off); `build-sac-evidence.ps1` refuses it. No clean SAC-enforced machine capture exists. | Owner/tester must provide a clean Windows 11 x64 machine with SAC enforced and capture the install/run evidence. |
 | A08-06 | **Partially fixed** | ASAR integrity enabled; fuses `0:false,1:true,2:false,3:false,4:true,5:true`; startup backend tree digest with missing/extra/changed detection; packaged builds ignore `CREATOROS_BACKEND_DIR`; `verify-runtime-hardening.cjs` validates the fuse wire values and `INTEGRITY/ELECTRONASAR`; ASAR-header tamper failed closed. | Detection, not prevention: the per-user installation is writable by its owner and the Electron binary is not byte-reproducible after fuses/signing. Independent reviewer must accept or reject the residual risk in writing. |
-| A08-07 | **Partially fixed** | `audit-installer-pes.ps1` requires an exact subject for first-party files and a vendor allowlist; `audit-signing-targets.ps1`, `verify-installer-payload.ps1` and `collect-release-evidence.ps1` compare subjects with case-sensitive equality; unexpected unsigned files fail. | No automated regression test exercises a wrong-publisher case; independent reviewer must test it on the signed artifact. |
+| A08-07 | **Partially fixed** | `audit-installer-pes.ps1` requires an exact subject for first-party files and a vendor allowlist; `audit-signing-targets.ps1`, `verify-installer-payload.ps1` and `collect-release-evidence.ps1` compare subjects with case-sensitive equality; `artifact-guard.ps1 -ExpectedPublisher` now refuses a wrong subject, with a real-signed-fixture accept/refuse test (12/12). | The full gate/audit path has not been exercised with a CA-issued subject; independent reviewer must test it on the signed artifact. |
 | A08-08 | **Partially fixed** | `requirements-runtime.hashes.json` schema v2 binds a canonical digest of installed wheel content (32 distributions), independent of pip/uv installer metadata; optional unsigned SQLAlchemy accelerators are deliberately omitted and pure-Python files shipped. `backend_lock.py --verify-payload` checks the exact payload. CI run `46187421347` produced SLSA provenance `73529845` and CycloneDX SBOM attestation `73529851` for unsigned artifact SHA-256 `4641ee50...fb48`. | Build-host compromise remains a trust assumption; no Authenticode signature exists; a signed release still needs reproducible provenance and independent review. |
 | A08-09 | **Partially fixed** | `build-release.ps1` rejects `CSC_LINK`, `WIN_CSC_LINK`, `CSC_KEY_PASSWORD`, `WIN_CSC_KEY_PASSWORD`; `sign-release.ps1` imports a PFX only for a throwaway self-test, requires store/token thumbprints for production, rejects UNC/reparse/cert-in-repo, and uses HTTPS TSA; no private key or PIN is passed on a command line. | No CA-issued token/HSM exists, so the production signing path is unexercised; owner must test it with the real certificate. |
 | A08-10 | **Partially fixed** | `release-gate.ps1` rejects `-AllowDirty` and `-SkipNetwork` at Artifact/Release via `release.bypass`; a manual `-AllowDirty -SkipNetwork` run returned `RELEASE GATE: NOT READY`. | The bypass gate lacks an automated negative test; independent reviewer must retest. |
 | A08-11 | **Partially fixed** | Release path is fail-closed: HTTPS RFC 3161 `/tr` only, insecure HTTP fallback removed from scripts and electron-builder; loopback HTTP-to-HTTPS relay because SDK 10.0.26100 rejects HTTPS `/tr` directly; `Test-Rfc3161Timestamp` requires `Status Valid`, a timestamp certificate and `signtool verify /pa /tw /q` exit 0. | Public DigiCert TSA over 443 is blocked in this environment; no production RFC 3161 token has been obtained. The relay and `/tw` must be tested on a TSA-permitting network with the real certificate. |
-| A08-12 | **Partially fixed** | All-refs history scan covered 114 commits / 619 unique paths for private keys, AWS/GitHub/Slack/Google token shapes and PFX passwords; every hit was a known fake fixture or placeholder; no key/certificate file was ever tracked. | No pre-commit or server-side enforcement; the scan is point-in-time evidence, not a permanent control. |
+| A08-12 | **Fixed in CI; independent review pending** | All-refs history scan covered 114 commits / 619 unique paths; every hit was a known fake fixture or placeholder; no key/certificate file was ever tracked. A pinned `gitleaks/gitleaks-action` job now scans every push/PR, with `.gitleaks.toml` allowing only exact fixtures; a local full-history run reports 0 findings. | A pre-commit hook is still absent; CI is server-side enforcement after the push, not before it. |
 | A08-13 | **Fixed, CI-verified; independent review pending** | Every workflow `uses:` is commit-SHA pinned; backend downloads the pinned FFmpeg 9.1 archive and verifies SHA-256 `B9BBBB...58FD`; opt-in job builds unsigned, runs the 68-PE audit, uploads the artifact and creates both attestations. Run `46187421347` at `670ff48` succeeded end to end. | Must be reproduced for the signed 1.0.0 artifact; CI provenance is not Authenticode. |
 
 **No finding is marked independently verified.** The independent reviewer must re-test all 13 against the exact final commit and CA-signed installer.
@@ -42,7 +46,7 @@ The local audit build at `2413BA46...E6A2` is a separate unsigned rebuild and is
 
 ## 3. Security-negative and regression evidence
 
-- `scripts/tests/artifact-guard.tests.ps1`: 10 passed / 0 failed, including hash mismatch, missing sums/entry, duplicate entry, unsigned refusal and signed timestamp/token checks.
+- `scripts/tests/artifact-guard.tests.ps1`: 12 passed / 0 failed, including hash mismatch, missing sums/entry, duplicate entry, unsigned refusal, signed timestamp/token checks, exact-publisher acceptance and wrong-publisher refusal.
 - ASAR: deliberate header byte flip made `verify-runtime-hardening.cjs` exit 1; clean rebuild passed.
 - Fuses: `RunAsNode` off, `NODE_OPTIONS` off, inspect arguments off, cookie encryption on, embedded ASAR integrity on, only-load-from-ASAR on.
 - Backend integrity: missing, extra and changed file cases detected before vault/backend start; packaged builds ignore `CREATOROS_BACKEND_DIR`.
@@ -78,4 +82,4 @@ Signing policy: only the installer, app shell and generated uninstaller may rece
 
 ## 6. Verdict
 
-**NOT APPROVED.** The code-owned remediation is implemented and CI-verified, but the release remains unsigned, the independent A08 re-review has not occurred, A08-05 has no clean-machine evidence, A08-11 has no production TSA token, and A08-01/A08-02/A08-09 require the real certificate. No v1.0.0 tag, installer, release or production signature was created.
+**NOT APPROVED.** The code-owned remediation is implemented and CI-verified, but the release remains unsigned and an independent technical subagent review of `d7b0ca5` found two HIGH defects (fixed in `2df1475`; focused re-review approved their closure, code controls only). A08-05 has no clean-machine evidence, A08-11 has no production TSA token, and A08-01/A08-02/A08-09 require the real certificate. No v1.0.0 tag, installer, release or production signature was created.
