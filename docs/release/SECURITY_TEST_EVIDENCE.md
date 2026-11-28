@@ -13,16 +13,16 @@ results, **not** an independent product approval. No CA-signed 1.0.0 artifact ex
 | Typecheck/build | `pnpm typecheck`, `pnpm build` | pass |
 | Release policy | `pwsh -NoProfile -File scripts/verify-release-policy.ps1` | **PASS** |
 | Artifact guard | `powershell -File scripts/tests/artifact-guard.tests.ps1` | **12 passed, 0 failed** |
-| Secret history | `gitleaks git . --log-opts=--all` with `.gitleaks.toml` | **103 commits, 0 findings** |
+| Secret history | `gitleaks git . --log-opts=--all` with `.gitleaks.toml` | **0 findings across full local history** |
 | RSA allowlist guard | release-gate `security.secret-scan-rsa` + runtime-built fixture | PASS, header not allowlisted |
 | Fresh PE audit | `release-gate.ps1 -Stage Artifact` on unsigned test installer | FAILED CLOSED at fresh audit, as required |
-| Independent review | `A08-REVIEW-d7b0ca5`, then `A08-REVIEW-2df1475` | **NOT APPROVED**, then **APPROVED closing both HIGH** at `2df1475` (code only) |
+| Independent review | `A08-REVIEW-d7b0ca5`, `-2df1475`, `-8c9158f`, `-fe24ec3`, `-a8fc13c`, `-7e0ee38` | **NOT APPROVED** -> **APPROVED closing both HIGH** -> **CHANGES REQUIRED** (two MEDIUM) -> final guard/evidence deltas **APPROVED** |
 | Certificate chain | self-signed code-signing cert on audit host | **REFUSED** (`UntrustedRoot`); test cert deleted |
 | Runtime hardening | `node scripts/verify-runtime-hardening.cjs` | pass on unsigned and self-signed packages |
 | Electron pin | `pwsh -File scripts/verify-electron-runtime.ps1` | PASS, 7 pinned files |
 | Python payload | `python scripts/backend_lock.py --verify-payload ...` | 32 distributions verified |
 | CI at code commit | GitHub Actions run `46187421347` at `670ff48` | **SUCCESS** |
-| CI at final code commit | GitHub Actions run at `8c9158f` / final docs head | pending push; see PR #8 checks |
+| CI at final code commit | GitHub Actions run `46200236347` at `3149be8` | running; superseded by the final docs commit |
 
 The 1,693/9 result uses a self-contained seeded root; an earlier run against an empty/stale database
 failed and is discarded.
@@ -38,7 +38,10 @@ failed and is discarded.
   refused; an unsigned artifact is refused unless `-AllowUnsigned`; `-RequireSignature` requires
   `/tw`-verified RFC 3161 timestamp, not just a timestamp certificate.
 - **Secret scan:** gitleaks full history returns 0 after allowlisting only exact fake fixtures
-  (`EAAG...`, `sk_live_...`, `ghp_...`, `AKIA...`, the two test JWTs and `Bearer dev-token`).
+  (`EAAG...`, `sk_live_...`, `ghp_...`, `AKIA...`, the two test JWTs and `Bearer dev-token`). The
+  committed independent-review copies redact key-shaped PEM examples; each records its original
+  SHA-256, originals remain outside the repository, and `.gitleaksignore` pins only one old
+  unredacted commit/file/rule/line fingerprint.
 - **ASAR/fuses:** the verifier reads `INTEGRITY/ELECTRONASAR` and compares it with the ASAR header;
   a header byte flip fails closed. This detects header tampering, not arbitrary file replacement.
 - **Backend digest:** the packaged tree is hashed before vault/backend startup; a missing/extra/
@@ -54,11 +57,16 @@ failed and is discarded.
   any future allowlist containing it. Backend RSA-fixture test: 19 passed.
 - **Review limitation:** an independent technical subagent review found two HIGH defects and returned
   NOT APPROVED for `d7b0ca5`; a focused re-review then **APPROVED their closure** at `2df1475`, subject
-  to the CI history scan (local 103-commit scan: 0 findings). This is not external certification.
+  to the CI history scan (final local full-history scan: 0 findings). This is not external certification.
 - **Post-review hardening:** the signing-certificate gate now requires a trusted `X509Chain`, so a
   self-signed certificate cannot pass as CA-issued. A fresh self-signed code-signing certificate was
   refused with `UntrustedRoot` and deleted. The secret scan now allowlists only exact config fixture
-  lines by SHA-256, and the RSA guard rejects equivalent regex forms. This delta is not yet re-reviewed.
+  lines by SHA-256. A focused review of `8c9158f` then found two MEDIUM issues: the RSA guard still
+  missed a generic private-key regex, and the evidence exclusion was path-wide. `fe24ec3` closed the
+exact-file evidence issue and partly closed the guard; `a8fc13c` changes it to `(?i)PRIVATE.*KEY`,
+  which rejects long separator runs. A focused review **APPROVED** that one-line delta; the LOW residual
+  is obfuscated regexes, where gitleaks CI is the actual detector. A final focused review **APPROVED**
+  the redacted-evidence binding at `7e0ee38` (commit-scoped approval only).
 
 ## 3. 68-PE reconciliation
 

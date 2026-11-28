@@ -12,6 +12,8 @@ and the public 0.8.0 baseline while adding the missing security controls and a t
   (`-ExpectedPublisher`), with real-signed-fixture accept and wrong-subject refusal tests (12/12).
 - Pinned `gitleaks/gitleaks-action` CI job plus `.gitleaks.toml` exact-fixture allowlist; local
   full-history scan reports 0 findings. The RSA-header allowlist was removed after independent review.
+  The committed review copy redacts two quoted PEM headers, and `.gitleaksignore` pins only that one
+  historical unredacted commit/file/rule/line.
 - The release gate now **re-runs** the 68-PE audit against the exact installer and reconciles every
   file record instead of trusting a pre-existing JSON report.
 - Existing release policy, ASAR integrity, fuses, backend tree digest, timestamp `/tw` checks,
@@ -25,7 +27,10 @@ and the public 0.8.0 baseline while adding the missing security controls and a t
 - Artifact guard self-test: **12 passed, 0 failed**.
 - Independent technical subagent review of `d7b0ca5`: **NOT APPROVED**, two HIGH defects found and
   fixed in `2df1475`. Focused re-review: **APPROVED closing both**, conditional on the CI history scan
-  (local scan is 0). Code-control approval only; not external certification and not release approval.
+  (local scan is 0). A later hardening review returned **CHANGES REQUIRED** (two MEDIUM, no HIGH); the
+  fixes are at `fe24ec3`/`a8fc13c`; a focused review **APPROVED** the final one-line guard (LOW
+  obfuscated-regex residual). A final review **APPROVED** the redacted-evidence binding at `7e0ee38`.
+  Code-control approval only; not external certification and not release approval.
 - CI at `670ff48` (code-bearing): run **`46187421347` SUCCESS**, including unsigned build and
   68-PE reconciliation; artifact SHA-256 `4641ee50...fb48`, **unsigned**.
 - CI at docs-only `949dada`: run **`46189979002` SUCCESS**.
@@ -52,7 +57,7 @@ release approval; merge only the remediation, then follow the signing/acceptance
 - [x] `pnpm typecheck`, `pnpm test`, `pnpm build`
 - [x] `pwsh -NoProfile -File scripts/verify-release-policy.ps1`
 - [x] `powershell -File scripts/tests/artifact-guard.tests.ps1`
-- [x] `gitleaks git . --log-opts=--all --config .gitleaks.toml` (103 commits, 0 findings)
+- [x] `gitleaks git . --log-opts=--all --config .gitleaks.toml` (full history, 0 findings)
 - [ ] CA-signed build and `/tw` verification on a network permitting public TSA
 - [ ] Clean SAC-on acceptance
 - [ ] Independent review of the signed artifact

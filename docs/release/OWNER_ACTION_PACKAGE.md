@@ -1,6 +1,6 @@
 # Owner action package - CreatorOS v1.0.0
 
-**Status:** blocking. **Date:** 2026-11-28. **Code baseline:** `8c9158f72f6a2538c66a9961f3789f6f1b86f582`.
+**Status:** blocking. **Date:** 2026-11-28. **Code baseline:** `ea48fc046253bce1c8e38c861df0fd89b045304b`.
 **Verdict unless every item below is completed and independently checked: NOT READY.**
 
 This is the one consolidated list of actions that only the owner can perform. It replaces scattered
@@ -96,9 +96,13 @@ commit and artifact. If the reviewer is AI-only, the result is labelled **indepe
 subagent review**, never external certification. The previous A08 review at `8849c34` is historical
 and returned **NOT APPROVED**. An independent technical subagent review of `d7b0ca5` also returned
 **NOT APPROVED** with two new HIGH defects; both were fixed in `2df1475`, and a focused re-review
-**APPROVED closing both** (code controls only, conditional on the CI history scan). A later hardening
-commit at `8c9158f` still needs review. The implementer's fixes are not a substitute for the reviewer's
-final approval of the signed artifact.
+**APPROVED closing both** (code controls only, conditional on the CI history scan). The later `8c9158f`
+hardening review returned **CHANGES REQUIRED** (two MEDIUM, no HIGH); `fe24ec3` closed F-02 and partly
+closed F-01, and `a8fc13c` makes the RSA guard separator-independent; a focused review **APPROVED**
+that delta (LOW residual: obfuscated regexes, covered by gitleaks CI). `ea48fc0` only rebinds hashes
+after evidence redaction and adds one exact historical `.gitleaksignore` fingerprint; a focused review
+**APPROVED** that evidence-binding delta (`7e0ee38`) but it is not artifact approval. The implementer's fixes are not a substitute for the reviewer's final approval of
+the signed artifact.
 
 ## 8. Approve or refuse publication (owner signature)
 

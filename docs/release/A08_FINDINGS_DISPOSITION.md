@@ -4,7 +4,7 @@
 **Report SHA-256:** `81b325dfa14b7c581625fec58b499fa6929d916a517354af15c7beced1fe3282`
 **Audited revision:** `8849c3432867d7457bada5c6e1da9c13a97c1e95` (`release/v1.0.0-readiness`).
 **Remediation commits:** `dfebaee04c3160c44a39deaa1c9bc34b0d275eb8` (initial), `670ff48e5970be08feb2952c60f6bb4f90c57eb1`
-(product-code build), latest `8c9158f72f6a2538c66a9961f3789f6f1b86f582` (draft PR #8).
+(product-code build), latest `ea48fc046253bce1c8e38c861df0fd89b045304b` (draft PR #8).
 **Independent technical subagent review:** completed against `d7b0ca5`, verdict **NOT APPROVED**, two new HIGH
 defects (unauthenticated PE report; RSA-header secret allowlist). Both were fixed in `2df1475`; the focused
 re-review **APPROVED closing both**, conditional on the CI history scan (local full-history scan is 0).
@@ -185,6 +185,13 @@ approval. They were tested locally after the table above was written.
 - **Independent-review NEW-02 (HIGH, fixed in `2df1475`):** the generic
   generic RSA private-key PEM header was removed from the gitleaks allowlist. The backend fixture now builds
   that header at runtime, and a release-gate check refuses any future allowlist that suppresses it.
-  Full-history gitleaks after the fix: 103 commits, 0 findings.
+  Full-history gitleaks after the fix: 0 findings at final head.
+- **Focused-review F-01/F-02 (MEDIUM, fixed in `fe24ec3`):** a generic private-key allowlist regex and
+  long separator run could pass the RSA guard, and the review-evidence exclusion was path-wide. The
+  guard now rejects any `PRIVATE...KEY` mention; the evidence exception is an exact file plus line
+  SHA-256. A focused re-review **APPROVED** the final one-line guard (`a8fc13c`); a LOW residual remains
+  for obfuscated regexes, where gitleaks CI is the actual detector. The committed `d7b0ca5` report
+  redacts two quoted PEM headers; `.gitleaksignore` pins only the old unredacted commit line, and a
+  focused review **APPROVED** that binding at `7e0ee38`.
 
 No signed artifact, certificate, clean-machine SAC evidence or independent approval was created.

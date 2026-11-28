@@ -4,7 +4,7 @@
 
 **Verdict:** **NOT APPROVED** - implementation and CI evidence are complete for the code-owned items, but an independent subagent review of `d7b0ca5` found two HIGH control defects (fixed in `2df1475`; focused re-review approved their closure), no signed artifact exists and the owner gates remain open.
 
-**Code commit:** `8c9158f72f6a2538c66a9961f3789f6f1b86f582` (`670ff48e5970be08feb2952c60f6bb4f90c57eb1` is the last product-code build; `d7b0ca5` added the exact-publisher guard test and CI secret scan; `2df1475` closed two independent-review HIGH defects; `8c9158f` refuses untrusted certificate chains and tightens the secret fixture/RSA guards)
+**Code commit:** `ea48fc046253bce1c8e38c861df0fd89b045304b` (`670ff48e5970be08feb2952c60f6bb4f90c57eb1` is the last product-code build; `d7b0ca5` added the exact-publisher guard test and CI secret scan; `2df1475` closed two independent-review HIGH defects; `8c9158f` refuses untrusted certificate chains; `fe24ec3`/`a8fc13c` close focused-review F-01/F-02; `ea48fc0`/`7e0ee38` rebind the evidence hashes after redaction and were approved as a delta)
 
 **Branch / PR:** `release/v1.0.0-readiness`, draft PR #8, base `ca01305`
 
@@ -82,4 +82,4 @@ Signing policy: only the installer, app shell and generated uninstaller may rece
 
 ## 6. Verdict
 
-**NOT APPROVED.** The code-owned remediation is implemented and CI-verified, but the release remains unsigned and an independent technical subagent review of `d7b0ca5` found two HIGH defects (fixed in `2df1475`; focused re-review approved their closure, code controls only). A08-05 has no clean-machine evidence, A08-11 has no production TSA token, and A08-01/A08-02/A08-09 require the real certificate. No v1.0.0 tag, installer, release or production signature was created.
+**NOT APPROVED.** The code-owned remediation is implemented and CI-verified, but the release remains unsigned and an independent technical subagent review of `d7b0ca5` found two HIGH defects (fixed in `2df1475`; focused re-review approved their closure, code controls only). A later hardening review returned CHANGES REQUIRED on two MEDIUM issues; `fe24ec3`/`a8fc13c` fixed them, and a focused review APPROVED the final guard (LOW obfuscated-regex residual). A08-05 has no clean-machine evidence, A08-11 has no production TSA token, and A08-01/A08-02/A08-09 require the real certificate. No v1.0.0 tag, installer, release or production signature was created.

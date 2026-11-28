@@ -2,7 +2,7 @@
 
 **Status date:** 2026-11-28
 **Release:** CreatorOS v1.0.0, Windows x64
-**Code baseline:** `8c9158f72f6a2538c66a9961f3789f6f1b86f582` (exact-publisher guard, CI secret scan, fresh PE audit, RSA allowlist fix, trusted certificate chain)
+**Code baseline:** `ea48fc046253bce1c8e38c861df0fd89b045304b` (exact-publisher guard, CI secret scan, fresh PE audit, RSA allowlist fix, trusted certificate chain, focused-review fixes)
 **Artifact baseline:** accepted unsigned 0.8.0 at `35924e5`; CI-attested unsigned audit artifact at `670ff48`
 **Public release:** none. The latest published release remains v0.8.0 source-only.
 
@@ -12,9 +12,9 @@ not replace the underlying evidence files.
 
 | # | Gate | Status | Evidence and what still closes it |
 | ---: | --- | --- | --- |
-| 1 | Source integrity | **PARTIAL** | Code tree at `8c9158f`; `verify-release-policy.ps1` PASS. A final source-gate run and source SBOM must be produced at the eventual release commit. |
-| 2 | CI on the exact commit | **PARTIAL** | Run `46187421347` at `670ff48` was green end-to-end, including unsigned build and attestations. Run `46189979002` at docs-only `949dada` was green. The new secret-scan job and `8c9158f` need a fresh CI run. |
-| 3 | Backend/frontend tests | **PASS at `670ff48`** | Backend 1,693 passed/9 skipped; desktop 233 passed; combined 1,926/9. No product code changed after `670ff48`; the RSA-fixture test passes 19/19 in `8c9158f`. Re-run at final head. |
+| 1 | Source integrity | **PARTIAL** | Code tree at `ea48fc0`; `verify-release-policy.ps1` PASS. A final source-gate run and source SBOM must be produced at the eventual release commit. |
+| 2 | CI on the exact commit | **PARTIAL** | Run `46187421347` at `670ff48` was green end-to-end, including unsigned build and attestations. Run `46189979002` at docs-only `949dada` was green. The new secret-scan job and `ea48fc0` need a fresh CI run. |
+| 3 | Backend/frontend tests | **PASS at `670ff48`** | Backend 1,693 passed/9 skipped; desktop 233 passed; combined 1,926/9. No product code changed after `670ff48`; the RSA-fixture test passes 19/19 in `ea48fc0`. Re-run at final head. |
 | 4 | Typecheck, build, lint, policy | **PASS at `670ff48`** | Typecheck, unit tests, production bundle, lint and release policy passed. New artifact-guard tests 12/12. |
 | 5 | CA-issued certificate | **BLOCKED** | No certificate in the store; `sign-release.ps1 -Check` finds none. Owner must order and validate one. |
 | 6 | Private-key protection | **BLOCKED** | No token/HSM/CA signing service exists. |

@@ -3,7 +3,7 @@
 **Verdict: NOT READY.**
 
 **Date:** 2026-11-28
-**Code baseline:** `8c9158f72f6a2538c66a9961f3789f6f1b86f582`
+**Code baseline:** `ea48fc046253bce1c8e38c861df0fd89b045304b`
 **Latest artifact evidence:** unsigned 0.8.0 only
 **Independent release approval:** none
 **Public v1.0.0 release:** none
@@ -22,9 +22,13 @@ still blocked:
    review at `8849c34` returned **NOT APPROVED**; a later independent technical subagent review of
    `d7b0ca5` also returned **NOT APPROVED** and found two HIGH defects. A focused re-review of `2df1475`
    **APPROVED closing those two HIGH defects**, conditionally on CI history scan (local scan is 0),
-   but that is code-control approval only. A post-review hardening commit (trusted certificate chain,
-   precise fixture allowlist, regex-resistant RSA guard) is not independently reviewed, and no signed
-   artifact has been reviewed.
+   but that is code-control approval only. A later hardening commit was reviewed separately and returned
+   **CHANGES REQUIRED** (two MEDIUM, no HIGH); F-02 closed and F-01 was only partly closed at `fe24ec3`,
+   then made separator-independent at `a8fc13c`, which was **APPROVED** for closing F-01. A LOW
+   residual remains for obfuscated regexes; gitleaks CI is the actual detector. No signed artifact has
+   been reviewed. `ea48fc0`/`7e0ee38` are a mechanical hash/fingerprint rebind and the separately
+   committed redacted evidence; a focused review **APPROVED** that evidence-binding delta, but it is
+   still not artifact or release approval.
 6. FFmpeg and Ollama redistribution rights are unresolved; both manifests still say
    `approved_for_bundling: false`.
 7. No v1.0.0 tag, published asset, re-download verification or owner release approval exists.

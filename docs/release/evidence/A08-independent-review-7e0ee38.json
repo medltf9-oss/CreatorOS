@@ -1,0 +1,34 @@
+{
+  "review": "A08 independent technical review (delta re-check)",
+  "label": "independent technical review; not certification; not release approval",
+  "target_commit": "7e0ee38664b68b4b27753ea4f50b024181f122e1",
+  "parent_commit": "ea48fc046253bce1c8e38c861df0fd89b045304b",
+  "scope": "git show --stat 7e0ee38 (delta only): docs/release/evidence/A08-independent-review-d7b0ca5.md; helper constants and .gitleaksignore as at 7e0ee38",
+  "verdict": "APPROVED",
+  "checks": [
+    {"id": 1, "check": "git show --stat 7e0ee38 changes only the evidence file", "result": "pass", "detail": "1 file, 5 insertions, 2 deletions"},
+    {"id": 2, "check": "diff is redaction-only (PEM header literals replaced, note appended)", "result": "pass", "detail": "committed blob has 0 '[REDACTED PEM HEADER]' (parent has 2)"},
+    {"id": 3, "check": "clean checkout of 7e0ee38 (fresh clone, detached, empty status)", "result": "pass"},
+    {"id": 4, "check": "trimmed line 44 SHA-256 = 7b971b0a...afcd2", "result": "pass", "detail": "7b971b0a44aa80ca6695f4fe42ee7ed0a1ca5e53eaad0c403842b4aae77afcd2"},
+    {"id": 5, "check": "trimmed line 63 SHA-256 = f7b8a5c7...278f", "result": "pass", "detail": "f7b8a5c7c46d85a9105aee6a4c3dcbb27fcbc7e71c3bb3996aa8235b5615278f"},
+    {"id": 6, "check": "helper Test-KnownReviewEvidenceHit returns True for lines 44 and 63 on clean checkout", "result": "pass", "detail": "pwsh, function loaded from 7e0ee38 scripts/release-gate.ps1, $repo = clean clone"},
+    {"id": 7, "check": "helper negative controls return False", "result": "pass", "detail": "line 1, 'line 44x', other path line 44, line 999"},
+    {"id": 8, "check": "gitleaks dir . exits 0 on clean checkout", "result": "pass", "detail": "gitleaks 8.30.1, exit 0"},
+    {"id": 9, "check": "gitleaks git . --log-opts=--all exits 0 on clean checkout", "result": "pass", "detail": "gitleaks 8.30.1, exit 0, 104 commits reachable via --all"},
+    {"id": 10, "check": "no new HIGH/CRITICAL issue", "result": "pass", "detail": "raw scan with .gitleaksignore removed: git mode 1 finding = pre-existing 885561d0...:docs/release/evidence/A08-independent-review-d7b0ca5.md:private-key:44 (already fingerprinted); dir mode on 7e0ee38 tree 0 findings"},
+    {"id": 11, "check": "redaction note original-MD hash matches parent blob", "result": "pass", "detail": "0779c13b36a39af9ff44db9ef90d2cd307af395dd8c5a2b036dd47295af8cc6b"}
+  ],
+  "findings": [
+    {"id": "F-01", "severity": "HIGH", "status": "resolved", "title": "committed evidence copy not redacted; constants out of sync (prior ea48fc0 finding)"},
+    {"id": "F-02", "severity": "LOW", "status": "resolved", "title": ".gitleaksignore comment inaccurate at ea48fc0 (prior finding)"},
+    {"id": "F-03", "severity": "INFO", "status": "open-accepted", "title": "PEM literal remains in history at 885561d:44; exact commit-scoped fingerprint is the mitigation"},
+    {"id": "F-04", "severity": "INFO", "status": "out-of-scope", "title": "uncommitted changes in D:\\CreatorOS main checkout (other docs/release files, untracked A08-independent-review-*.json/md) not reviewed; verification used archive extract and fresh clone"}
+  ],
+  "method_limits": [
+    "read-only; no repo edits, staging, or commits; main checkout not used for verification",
+    "scratch archive extract and scratch clone under C:/Users/bomba/AppData/Local/Temp, removed afterward",
+    "helper tested by loading its function from the 7e0ee38 script; full release-gate.ps1 not executed",
+    "gitleaks loads .gitleaksignore from scan directory; raw results taken from clone with that file removed",
+    "line hashes computed on trimmed text; blob is LF, Windows checkout is CRLF (text=auto); hashes identical"
+  ]
+}
