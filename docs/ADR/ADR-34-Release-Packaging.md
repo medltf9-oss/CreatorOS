@@ -32,16 +32,19 @@ succeeds until it does not.
 
 | Artefact | What ships | Why it runs |
 | --- | --- | --- |
-| App shell | `CreatorOS.exe` = a byte-identical copy of `electron.exe` (`sha256` equal to the vendor file) | Electron's release binary is signed and reputable; an unmodified copy keeps that |
+| App shell | `CreatorOS.exe` = Electron 45.4.1 input plus the `INTEGRITY/ELECTRONASAR` resource and fuse edits; the input is hash-pinned, the output is intentionally not byte-identical | Electron's release binary is **not** Authenticode-signed here; CreatorOS must be the publisher, so it signs the app shell after enabling integrity controls |
 | Backend | `python.exe` + `python3.dll` + `python312.dll` + `DLLs/` + `Lib/` from the installed Python 3.12 (PSF-signed), plus a pure-Python payload in `Lib/site-packages` | the interpreter is signed and reputable; the payload contains no new PE image |
 | Installer | NSIS setup exe built by electron-builder | **this is the one unsigned, newly built executable** — see Consequences |
 
 Concretely:
 
-* `electron-builder.yml` sets `signAndEditExecutable: false` and `disableAsarIntegrity: true`. Either
-  one alone is enough to rewrite `electron.exe` and break its signature; with both off the file is
-  untouched. The cost is that the exe carries Electron's icon and version metadata, so the brand is
-  applied where it is actually seen: `resources/icon.ico` for the window and taskbar
+* `electron-builder.yml` sets `signAndEditExecutable: false` (so it does not rewrite the version/icon
+  block) and `disableAsarIntegrity: false`. The build adds the ASAR integrity resource and fuses, then
+  `after-pack.cjs` signs the app. The output is therefore **not** byte-identical to the vendor
+  `electron.exe`; the exact Electron 45.4.1 input is pinned separately in
+  `app/desktop/electron-runtime.hashes.json` and checked by `verify-electron-runtime.ps1`, with
+  `electronDist: node_modules/electron/dist`. The exe carries Electron's version metadata, so the brand
+  is applied where it is actually seen: `resources/icon.ico` for the window and taskbar
   (`electron/paths.cjs`) and `build/installer.nsh` recreates both shortcuts with that icon.
 * `scripts/build-backend.ps1` assembles the interpreter bundle from the venv's own `sys.base_prefix`,
   asserts `Get-AuthenticodeSignature` reports `Valid`, prunes the stdlib of dev-only packages, and
@@ -61,10 +64,11 @@ executable, so on this machine it is blocked intermittently: two builds ran, lat
 outright (`cmd.exe … attempted to load …\CreatorOS-Setup-0.8.0.exe`, Device Guard policy). Nothing in
 the application can fix that. The two honest remedies are:
 
-* **Sign the build.** Supply `CSC_LINK` (a `.pfx`) and `CSC_KEY_PASSWORD`, and set
-  `signAndEditExecutable: true` / remove `disableAsarIntegrity`. electron-builder signs the installer,
-  the uninstaller and the app exe; Smart App Control then accepts the build and the exe regains its
-  own icon and metadata. This is the correct path for distribution.
+* **Sign the build with a certificate-store thumbprint.** Pass `-CertificateThumbprint` and
+  `-RequireSignature` to `build-release.ps1`. `afterPack` signs the app shell before NSIS compresses
+  it; electron-builder signs the embedded uninstaller and outer installer; `sign-release.ps1` re-signs
+  and verifies the outer installer. PFX/`CSC_LINK` is rejected by the release build. This is the
+  correct path for distribution; it is still subject to Smart App Control and reputation.
 * **Install without the installer** on a machine that blocks it: `scripts\install-unpacked.ps1`,
   documented in `docs/INSTALLATION.md` and `docs/RELEASE_NOTES_0.8.0.md`.
 
@@ -75,9 +79,9 @@ Other consequences:
 * The shipped backend is the same Python version the test suite runs against, because the bundle is
   built from the venv's own base interpreter rather than a downloaded one.
 * Nothing here changes a Windows security setting. Smart App Control stays ON; the build adapts to it.
-* If the project later adopts signing, three things flip together: `signAndEditExecutable`,
-  `disableAsarIntegrity`, and the shortcut-icon workaround in `installer.nsh` (which stays harmless but
-  becomes unnecessary).
+* Signing is now adopted without flipping `signAndEditExecutable` or `disableAsarIntegrity`: the app
+  shell is signed after ASAR integrity/fuses are applied. The shortcut-icon workaround in
+  `installer.nsh` stays harmless because the exe still carries Electron's version metadata.
 
 ### Correction (Phase 10, measured)
 
@@ -90,12 +94,16 @@ app/desktop/node_modules/electron/dist/electron.exe   sha256 a547b53f...   Get-A
 releases/0.8.0/win-unpacked/CreatorOS.exe             sha256 a547b53f...   Get-AuthenticodeSignature: NotSigned
 ```
 
-The *decision* stands, for a different and still valid reason: `signAndEditExecutable: false` keeps the
-packaged executable byte-identical to the file the vendor shipped, which is verifiable (the two hashes
-above) and is what makes the build reproducible from npm's artefact. What changes is the consequence for
-signing: signing `CreatorOS.exe` would not overwrite a vendor signature, because there is none to
-overwrite. `scripts/sign-release.ps1` therefore signs it by default when a certificate exists, and skips
-it only if it is already validly signed by someone else. See `docs/CODE_SIGNING.md` section 3.
+That 0.8.0 measurement predates the ASAR-integrity/fuse controls; current builds intentionally change
+the packaged PE, so the two hashes no longer match.
+
+The *decision* stands, for a different and still valid reason: `signAndEditExecutable: false` prevents
+electron-builder from rewriting the version/icon block, and the exact Electron input remains verifiable
+through `electron-runtime.hashes.json`. The packaged executable is no longer byte-identical because the
+ASAR integrity resource and fuse edits are deliberate security controls; the hash pin covers the input,
+and `verify-runtime-hardening.cjs` covers the resulting PE. Signing `CreatorOS.exe` does not overwrite a
+vendor signature, because the Electron npm binary has none. `after-pack.cjs` signs it by default when a
+certificate thumbprint exists. See `docs/CODE_SIGNING.md` section 3.
 
 The Smart App Control paragraph above is also now recorded as measured rather than assumed: the **same**
 artefact (`sha256 0ac5865c...`) was refused at launch in Phase 9 and installed with 12/12 checks in

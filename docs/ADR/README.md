@@ -37,7 +37,7 @@ Status values: **Accepted** (in force) · **Proposed** (needs your sign-off) · 
 | ADR-31 | The version watch observes and warns; nothing in it changes the pinned provider version | Accepted, **implemented + tested** (staleness, env gate, no write path to the pin) |
 | ADR-32 | Diagnostics report measured facts or an explicit gap — never a synthetic healthy state | Accepted, **implemented + tested** (12 diagnostics/version tests) |
 | ADR-33 | Retention and version-check jobs share the existing `analytics` lane at lower priority; no fifth thread, no second queue | Accepted, **implemented + tested** (idempotent enqueue, `work_remaining` re-queue) |
-| ADR-34 | Release packaging ships copies of signed binaries: the shell exe is a byte-identical copy of the vendor `electron.exe`, the backend is the PSF-signed interpreter plus a pure-Python payload, and the installer is per-user NSIS | Accepted, **implemented + verified** (17/17 install/uninstall checks; unsigned installer blocked by Smart App Control — documented with two remedies) |
+| ADR-34 | Release packaging builds on the PSF-signed Python interpreter and the hash-pinned Electron 45.4.1 input; the shell adds ASAR integrity/fuses and is signed by CreatorOS, and the installer is per-user NSIS | Accepted, **implemented + verified** (17/17 install/uninstall checks on the historical unsigned build; Wave 6 adds signed app/uninstaller/installer plumbing; no production certificate yet) |
 | ADR-35 | Live provider verification is a staged, opt-in, twelve-step procedure whose publication step needs a typed phrase and which never approves anything | Accepted, **implemented + exercised** (20 tests through the real routes; first live run: 5 blocked, 4 skipped, 1 ok, exit 1) |
 | ADR-36 | Production health is measured on the installed app, launched from the shortcut, with the page sweep failing on the app's own error surface and on unexpected data drift | Accepted, **implemented + exercised** (35/35 checks, 45/45 with upgrade and uninstall, re-measured 2026-11-25; sweep self-check proves it can fail) |
 | ADR-37 | First-run setup ships a pinned prerequisite manifest, observes but never installs, and treats "unknown" as not a pass | Accepted, **implemented + tested** (setup API and wizard, manifest gate) |
@@ -56,8 +56,9 @@ Appendix A and are recorded here with the implementation as built.
 
 File: `ADR-34-Release-Packaging.md`, with the build and install record in
 `docs/PHASE9_RELEASE.md` and the evidence in `docs/evidence/P9.md`. ADR-34 carries a measured
-correction from Phase 10: the packaged executable is byte-identical to the Electron npm binary, which
-is itself unsigned, so signing it replaces nothing.
+correction from Phase 10: the Electron npm binary is itself unsigned, so signing the shell replaces
+nothing. Wave 6 adds ASAR integrity/fuses, so the packaged executable is intentionally no longer
+byte-identical; the exact Electron input is hash-pinned instead.
 
 ## Phase 10 — activation, verification, production health
 

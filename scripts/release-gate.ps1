@@ -4,8 +4,8 @@
 # publish anything. Run it before tagging, after signing, and again before publishing.
 #
 #   powershell -ExecutionPolicy Bypass -File scripts\release-gate.ps1 -Stage Source
-#   powershell -ExecutionPolicy Bypass -File scripts\release-gate.ps1 -Stage Artifact -ExpectedPublisher "Jane Doe"
-#   powershell -ExecutionPolicy Bypass -File scripts\release-gate.ps1 -Stage Release -ExpectedPublisher "Jane Doe" -EvidencePath docs\evidence\v1.0.0-clean-sac.json
+#   powershell -ExecutionPolicy Bypass -File scripts\release-gate.ps1 -Stage Artifact -ExpectedPublisher "CN=Jane Doe, O=Jane Doe Studio, C=DZ"
+#   powershell -ExecutionPolicy Bypass -File scripts\release-gate.ps1 -Stage Release -ExpectedPublisher "CN=Jane Doe, O=Jane Doe Studio, C=DZ" -EvidencePath docs\evidence\v1.0.0-clean-sac.json
 #
 # Stage Source    version, documentation, source + prerequisite SBOMs (generated when absent),
 #                 tracked-secret scan, clean git tree
@@ -28,6 +28,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
+. (Join-Path $PSScriptRoot 'lib\signature-verification.ps1')
 $failures = [System.Collections.Generic.List[string]]::new()
 $passes = [System.Collections.Generic.List[string]]::new()
 
@@ -43,18 +44,35 @@ function Add-Gate {
 }
 
 function Get-TrackedTextMatch {
-    param([string]$Pattern)
-    $extensions = @('.md', '.txt', '.ps1', '.py', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.json', '.yml', '.yaml', '.example', '.toml', '.ini', '.nsh', '.css', '.html')
+    param(
+        [string]$Pattern,
+        [switch]$IncludeDocsAndTests
+    )
+    $extensions = @('.md', '.txt', '.ps1', '.py', '.js', '.cjs', '.mjs', '.ts', '.tsx', '.json', '.yml', '.yaml', '.example', '.toml', '.ini', '.nsh', '.css', '.html', '.cmd', '.bat', '.sh', '.xml', '.env')
     $files = & git -C $repo ls-files
     $hits = @()
     foreach ($relative in $files) {
+        $name = [System.IO.Path]::GetFileName($relative)
         $extension = [System.IO.Path]::GetExtension($relative).ToLowerInvariant()
-        if ($extensions -notcontains $extension) { continue }
-        # Test fixtures, documentation examples and the evidence directory are audited separately;
-        # they intentionally contain placeholder strings such as ghp_abc... and <password>.
-        if ($relative -match '(^|/)(tests?|fixtures?)/' -or $relative -match '\.md$' -or $relative -match '^docs/') { continue }
+        $isEnvironmentFile = ($name -match '^\.env($|\.)') -and ($name -ne '.env.example')
+        $isSensitiveName = ($extension -in @('.pfx', '.p12', '.pvk', '.key', '.pem', '.crt', '.cer', '.snk', '.jks', '.keystore', '.npmrc', '.pypirc')) -or ($name -in @('id_rsa', 'id_ed25519', 'id_ecdsa'))
+        $isExtensionless = [string]::IsNullOrEmpty($extension)
+        if (($extensions -notcontains $extension) -and -not $isEnvironmentFile -and -not $isSensitiveName -and -not ($IncludeDocsAndTests -and $isExtensionless)) { continue }
+        # The default scan skips examples and test fixtures that intentionally contain placeholders.
+        # The broad pass includes them (plus extensionless non-binary files) and the gate below allows only the known fake-token fixture.
+        if (-not $IncludeDocsAndTests -and ($relative -match '(^|/)(tests?|fixtures?)/' -or $relative -match '\.md$' -or $relative -match '^docs/')) { continue }
         $full = Join-Path $repo $relative
-        if (-not (Test-Path -LiteralPath $full)) { continue }
+        if (-not (Test-Path -LiteralPath $full -PathType Leaf)) { continue }
+        if ($isExtensionless) {
+            $stream = [System.IO.File]::OpenRead($full)
+            try {
+                $buf = New-Object byte[] 4096
+                $read = $stream.Read($buf, 0, $buf.Length)
+                $isBinary = $false
+                for ($bi = 0; $bi -lt $read; $bi++) { if ($buf[$bi] -eq 0) { $isBinary = $true; break } }
+                if ($isBinary) { continue }
+            } finally { $stream.Dispose() }
+        }
         $found = Select-String -LiteralPath $full -Pattern $Pattern -ErrorAction SilentlyContinue
         foreach ($item in $found) { $hits += ($relative + ' line ' + $item.LineNumber) }
     }
@@ -231,6 +249,22 @@ $passwordHits = Get-TrackedTextMatch 'CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.
 $secretHits = @($privateKeyHits + $tokenHits + $passwordHits | Select-Object -Unique)
 Add-Gate 'security.tracked-secrets' ($secretHits.Count -eq 0) $(if ($secretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked source/config files (docs and test fixtures excluded)' } else { 'review: ' + ($secretHits -join ', ') })
 
+# The first pass deliberately skipped docs/tests and extensionless files. This second pass closes
+# that scope gap. The only allowed hit is the fake-token fixture in the backend test suite; its
+# values are fixed placeholders, not live credentials.
+$broadSecretHits = @(Get-TrackedTextMatch 'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.\.))[^"'']{8,}["'']' -IncludeDocsAndTests |
+    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' } | Select-Object -Unique)
+Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($broadSecretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked docs, tests, extensionless or key/certificate files (known fake-token fixture excepted; history scan is separate)' } else { 'review: ' + ($broadSecretHits -join ', ') })
+
+$trackedSecretFiles = @(& git -C $repo ls-files | Where-Object {
+    $name = [System.IO.Path]::GetFileName($_)
+    $extension = [System.IO.Path]::GetExtension($_).ToLowerInvariant()
+    ($name -ne '.env.example') -and (($name -match '^\.env($|\.)') -or
+        ($extension -in @('.pfx', '.p12', '.pvk', '.key', '.pem', '.crt', '.cer', '.snk', '.jks', '.keystore')) -or
+        ($name -in @('id_rsa', 'id_ed25519', 'id_ecdsa')))
+})
+Add-Gate 'security.tracked-secret-files' ($trackedSecretFiles.Count -eq 0) $(if ($trackedSecretFiles.Count -eq 0) { 'no tracked .env, private-key or certificate files' } else { 'tracked secret material: ' + ($trackedSecretFiles -join ', ') })
+
 # --------------------------------------------------------------------------------- SBOM and manifests
 # Three SBOMs, three claims. The source document describes the checkout and its dependencies; the
 # prerequisite document describes the tools the user supplies; the artifact document is bound to the
@@ -290,6 +324,22 @@ if ($sbomPath) {
 # declared dependency, an unowned file, a RECORD size/hash mismatch, or an SBOM that disagrees with
 # the payload set or bytes. The runtime lock is enforced by the payload build/metadata checks.
 if ($Stage -ne 'Source') {
+    $unpackedDir = Join-Path $releaseDir 'win-unpacked'
+    if ((Test-Path -LiteralPath $unpackedDir) -and (Get-Command node -ErrorAction SilentlyContinue)) {
+        # A native verifier writes its failure to stderr; under the gate's Stop preference that
+        # would terminate the run before the gate can report it. Capture it and decide below.
+        $previousErrorAction = $ErrorActionPreference
+        try {
+            $ErrorActionPreference = 'Continue'
+            $hardeningOutput = & node (Join-Path $PSScriptRoot 'verify-runtime-hardening.cjs') --app $unpackedDir 2>&1
+            $hardeningExit = $LASTEXITCODE
+        } finally {
+            $ErrorActionPreference = $previousErrorAction
+        }
+        Add-Gate 'artifact.runtime-hardening' ($hardeningExit -eq 0) $(if ($hardeningExit -eq 0) { 'fuses 0/2/3 off, 4/5 on; ASAR header hash matches the PE resource' } else { ($hardeningOutput | Select-Object -Last 4) -join '; ' })
+    } else {
+        Add-Gate 'artifact.runtime-hardening' $false "win-unpacked tree not found: $unpackedDir"
+    }
     $payloadDir = Join-Path $releaseDir 'win-unpacked\resources\backend'
     $gatePython = Get-SbomPython
     if (-not $gatePython) {
@@ -457,6 +507,37 @@ if ($Stage -ne 'Source') {
         if ($manifestLines.Count -eq 0) { $manifestProblems += 'no digest lines in SHA256SUMS.txt' }
         Add-Gate 'artifact.manifest-scope' ($manifestProblems.Count -eq 0) $(if ($manifestProblems.Count -eq 0) { "$($manifestLines.Count) manifest entr$(if ($manifestLines.Count -eq 1) { 'y' } else { 'ies' }) verified" } else { $manifestProblems -join '; ' })
 
+        # The installer signature does not cover the NSIS payload. This report is produced by
+        # audit-installer-pes.ps1 during build-release.ps1 and must describe these exact bytes.
+        # The build writes the exact-artifact inventory beside the installer (releases/ is ignored), so
+        # a new build can never overwrite the committed 0.8.0 baseline. Fall back to the committed
+        # baseline only for the historical audit path.
+        $peInventoryPath = Join-Path $repo "releases\$ReleaseVersion\A08-68-pe-inventory-$ReleaseVersion.json"
+        if (-not (Test-Path -LiteralPath $peInventoryPath)) {
+            $peInventoryPath = Join-Path $repo "docs\release\evidence\A08-68-pe-inventory-$ReleaseVersion.json"
+        }
+        $peOk = $false
+        $peDetail = "missing PE inventory: $peInventoryPath"
+        if (Test-Path -LiteralPath $peInventoryPath) {
+            try {
+                $pe = Get-Content -LiteralPath $peInventoryPath -Raw | ConvertFrom-Json
+                $peProblems = @()
+                if ([string]$pe.schema -ne 'creatoros.a08.pe-inventory.v1') { $peProblems += "schema=$($pe.schema)" }
+                if ([int]$pe.pe_count -ne 68) { $peProblems += "pe_count=$($pe.pe_count)" }
+                if ([string]$pe.installer -ne "CreatorOS-Setup-$ReleaseVersion.exe") { $peProblems += "installer=$($pe.installer)" }
+                if (-not [bool]$pe.release_ready) { $peProblems += 'inventory was not produced in RequireReleaseReady mode' }
+                if ([string]$pe.installer_sha256 -ne $hash) { $peProblems += 'installer_sha256 does not match the artifact' }
+                if ([int]$pe.first_party_count -ne 3) { $peProblems += "first_party_count=$($pe.first_party_count)" }
+                if ($ExpectedPublisher -and [string]$pe.expected_publisher -cne $ExpectedPublisher) { $peProblems += 'expected_publisher does not match the release gate' }
+                if (@($pe.failures).Count -gt 0) { $peProblems += "$(@($pe.failures).Count) policy failure(s)" }
+                $peOk = ($peProblems.Count -eq 0)
+                $peDetail = if ($peOk) { "68 PE files; $($pe.signed_count) vendor-signed; $($pe.unsigned_count) unsigned; first-party $($pe.first_party_count)" } else { $peProblems -join '; ' }
+            } catch {
+                $peDetail = "PE inventory cannot be read: $($_.Exception.Message)"
+            }
+        }
+        Add-Gate 'artifact.pe-inventory' $peOk $peDetail
+
         # The SBOM is release evidence only when it describes these exact bytes. A document that omits
         # the installer hash is provenance for a build, not for the artifact being released.
         $sbomBindOk = $false
@@ -490,6 +571,11 @@ if ($Stage -ne 'Source') {
                 if ([string]$provenance.release -ne $ReleaseVersion) { $provenanceProblems += "release is '$($provenance.release)'" }
                 if ([string]$provenance.builder -ne 'scripts/build-release.ps1') { $provenanceProblems += "builder is '$($provenance.builder)'" }
                 if ([string]$provenance.source_commit -notmatch '^[0-9a-f]{40}$') { $provenanceProblems += 'source_commit is not a full commit id' }
+                $currentHead = ([string]((& git -C $repo rev-parse HEAD 2>$null) | Select-Object -First 1)).Trim()
+                if ([string]$provenance.source_commit -ne $currentHead) { $provenanceProblems += "source_commit $($provenance.source_commit) is not the checked-out HEAD $currentHead" }
+                $currentTimestamp = ([string]((& git -C $repo log -1 --format=%cI 2>$null) | Select-Object -First 1)).Trim()
+                if ([string]$provenance.source_timestamp -ne $currentTimestamp) { $provenanceProblems += 'source_timestamp does not match the checked-out commit' }
+                if ($provenance.clean_tree -ne $true) { $provenanceProblems += 'clean_tree is not true' }
                 if ([string]$provenance.artifact_sha256 -ne $hash) { $provenanceProblems += "artifact_sha256 does not match $hash" }
                 if ([string]$provenance.artifact_name -ne $name) { $provenanceProblems += "artifact_name does not match $name" }
                 $provenanceRuntime = Join-Path $repo 'app\backend\runtime-manifest.json'
@@ -517,10 +603,12 @@ if ($Stage -ne 'Source') {
 
         $sig = Get-AuthenticodeSignature -LiteralPath $artifactPath
         Add-Gate 'artifact.signature' ($sig.Status -eq 'Valid') "Authenticode status: $($sig.Status)"
-        Add-Gate 'artifact.timestamp' ($null -ne $sig.TimeStamperCertificate) $(if ($sig.TimeStamperCertificate) { "RFC 3161 timestamp: $($sig.TimeStamperCertificate.Subject)" } else { 'no timestamp certificate' })
+        $timestampPresent = $null -ne $sig.TimeStamperCertificate
+        $timestampVerified = if ($timestampPresent) { Test-Rfc3161Timestamp -Path $artifactPath } else { $false }
+        Add-Gate 'artifact.timestamp' $timestampVerified $(if ($timestampVerified) { "RFC 3161 timestamp verified: $($sig.TimeStamperCertificate.Subject)" } elseif ($timestampPresent) { 'timestamp present but signtool /tw did not verify token/chain' } else { 'no timestamp certificate' })
 
         $signerSubject = if ($sig.SignerCertificate) { $sig.SignerCertificate.Subject } else { '' }
-        $signerOk = $ExpectedPublisher -and $signerSubject -like "*$ExpectedPublisher*"
+        $signerOk = $ExpectedPublisher -and $signerSubject -ceq $ExpectedPublisher
         Add-Gate 'artifact.publisher' ([bool]$signerOk) "signer: $signerSubject"
 
         $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin' -Directory -ErrorAction SilentlyContinue |
@@ -532,12 +620,12 @@ if ($Stage -ne 'Source') {
             $previousErrorAction = $ErrorActionPreference
             try {
                 $ErrorActionPreference = 'Continue'
-                & $signtool verify /pa /all $artifactPath 2>&1 | Out-Null
+                & $signtool verify /pa /all /tw $artifactPath 2>&1 | Out-Null
                 $signtoolExit = $LASTEXITCODE
             } finally {
                 $ErrorActionPreference = $previousErrorAction
             }
-            Add-Gate 'artifact.signtool' ($signtoolExit -eq 0) "signtool verify /pa /all (exit $signtoolExit)"
+            Add-Gate 'artifact.signtool' ($signtoolExit -eq 0) "signtool verify /pa /all /tw (exit $signtoolExit)"
         } else {
             Add-Gate 'artifact.signtool' $false 'signtool.exe not found; cannot independently verify the chain'
         }
@@ -636,8 +724,20 @@ if ($Stage -eq 'Release') {
             Add-Gate 'clean.defender-realtime' ([bool]$e.defender.realtime_protection) "Defender real-time protection: $($e.defender.realtime_protection)"
             Add-Gate 'clean.defender-antivirus' ([bool]$e.defender.antivirus_enabled) "Defender antivirus: $($e.defender.antivirus_enabled)"
             Add-Gate 'clean.signature' ($e.installer.signature_status -eq 'Valid') "installer signature: $($e.installer.signature_status)"
-            Add-Gate 'clean.publisher' ($ExpectedPublisher -and $e.installer.publisher -like "*$ExpectedPublisher*") "installer publisher: $($e.installer.publisher)"
-            Add-Gate 'clean.timestamp' ([bool]$e.installer.timestamped) "installer timestamped: $($e.installer.timestamped)"
+            Add-Gate 'clean.publisher' ($ExpectedPublisher -and $e.installer.publisher -ceq $ExpectedPublisher) "installer publisher: $($e.installer.publisher)"
+            $cleanTimestampVerified = $false
+            $cleanTimestampDetail = 'timestamp verification not recorded'
+            if ($null -ne $e.installer -and $null -ne $e.installer.timestamp_verified) {
+                $cleanTimestampVerified = [bool]$e.installer.timestamp_verified
+                $cleanTimestampDetail = "evidence installer timestamp verified: $cleanTimestampVerified"
+            } elseif ($null -ne $e.signature -and $null -ne $e.signature.timestamp_verified) {
+                $cleanTimestampVerified = [bool]$e.signature.timestamp_verified
+                $cleanTimestampDetail = "evidence signature timestamp verified: $cleanTimestampVerified"
+            } elseif ($artifactExists) {
+                $cleanTimestampVerified = Test-Rfc3161Timestamp -Path $artifactPath
+                $cleanTimestampDetail = "local signtool /tw verification: $cleanTimestampVerified"
+            }
+            Add-Gate 'clean.timestamp' $cleanTimestampVerified $cleanTimestampDetail
             Add-Gate 'clean.install' ([bool]$e.tests.installed) "installer ran to completion"
             Add-Gate 'clean.launch' ([bool]$e.tests.launched) "installed app launched"
             Add-Gate 'clean.health' ([bool]$e.tests.backend_healthy) "backend health check passed"
@@ -713,6 +813,10 @@ if ($Stage -eq 'Release') {
         }
     }
 }
+if ($Stage -ne 'Source' -and ($AllowDirty -or $SkipNetwork)) {
+    Add-Gate 'release.bypass' $false '-AllowDirty and -SkipNetwork are development-only; they are not permitted at Artifact or Release'
+}
+
 
 Write-Host ''
 Write-Host ("Result: {0} passed, {1} failed" -f $passes.Count, $failures.Count) -ForegroundColor $(if ($failures.Count -eq 0) { 'Green' } else { 'Red' })

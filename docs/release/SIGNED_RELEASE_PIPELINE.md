@@ -51,19 +51,41 @@ cd ..\desktop; pnpm typecheck; pnpm test; pnpm build
 certificate is supplied, then writes `SHA256SUMS.txt` and all three SBOMs from the signed bytes.
 Do not sign after this command without re-sealing the manifest and SBOMs.
 
+Use the thumbprint route for a non-exportable token/HSM key. The same thumbprint is passed to
+electron-builder. The `afterPack` hook signs `CreatorOS.exe` before NSIS compresses it, electron-builder
+signs the generated uninstaller while packing, and `sign-release.ps1` re-signs and verifies the outer
+installer. `verify-installer-payload.ps1` then extracts the finished installer and checks that the
+embedded app hash matches the signed `win-unpacked` app and that all three signatures/timestamps verify.
+
 ```powershell
-$env:CSC_LINK = 'C:\secure\creatoros-codesign.pfx'   # or use -CertificateThumbprint for a store/HSM key
-$env:CSC_KEY_PASSWORD = '<from the secret store, never committed>'
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -RequireSignature
+# Preferred: CA-issued certificate with a non-exportable key in a token/HSM
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 `
+  -CertificateThumbprint '<40-hex SHA-1 thumbprint>' -RequireSignature
+
+# PFX/CSC_LINK is rejected by build-release.ps1. Import the certificate into CurrentUser\My once,
+# then use its thumbprint; this keeps the password out of child-process arguments.
 ```
 
 Expected outputs under `releases\1.0.0\`:
 
 - `CreatorOS-Setup-1.0.0.exe` and its blockmap, signed with an RFC 3161 timestamp;
-- `SHA256SUMS.txt` covering every shipped asset;
+- `SHA256SUMS.txt` covering the installer and blockmap; the SBOM digests are bound separately by
+  `collect-release-evidence.ps1` and the release record;
 - `sbom-source.cdx.json`, `sbom-prerequisites.cdx.json`, `sbom.cdx.json` (installer-bound).
 
-Before those files are treated as release inputs, inventory the packaged payload:
+Before those files are treated as release inputs, verify the bytes inside the installer and inventory
+the packaged payload:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\verify-installer-payload.ps1 `
+  -Installer releases\1.0.0\CreatorOS-Setup-1.0.0.exe -RequireSignature
+
+# Complete 68-PE reconciliation, including NSIS plugins and native extensions.
+powershell -ExecutionPolicy Bypass -File scripts\audit-installer-pes.ps1 `
+  -Installer releases\1.0.0\CreatorOS-Setup-1.0.0.exe -RequireReleaseReady
+```
+
+Then inventory the packaged payload:
 
 ```powershell
 app\backend\.venv\Scripts\python.exe scripts\runtime-inventory.py `
@@ -73,22 +95,34 @@ app\backend\.venv\Scripts\python.exe scripts\runtime-inventory.py `
   --markdown-out releases\1.0.0\runtime-inventory.md
 ```
 
-Exit 0 is required. Today the artifact SBOM is generated from `app/backend/.venv`, so a clean payload
-reports development components as `absent-from-payload`; that is a release blocker until the SBOM is
-generated from the payload itself. See `PRODUCTION_RUNTIME.md` for the measured difference.
-
-If `CSC_LINK` is a token/HSM thumbprint, use `-CertificateThumbprint <sha1>` instead and keep the
-private key non-exportable. `-RequireSignature` makes an unsigned build fail before packaging.
+Exit 0 is required. The artifact SBOM is generated with `--artifact` and `--payload`, so it is built
+from the packaged payload itself and bound to the installer hash; the runtime inventory independently
+checks every file, `RECORD` hash and distribution. Any development-only component, missing component
+or payload-tree disagreement is a release blocker. See `PRODUCTION_RUNTIME.md`.
 
 Verify the signature independently before any install:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Check
 powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Verify -Path releases\1.0.0\CreatorOS-Setup-1.0.0.exe
+powershell -ExecutionPolicy Bypass -File scripts\verify-installer-payload.ps1 `
+  -Installer releases\1.0.0\CreatorOS-Setup-1.0.0.exe -RequireSignature
+powershell -ExecutionPolicy Bypass -File scripts\audit-signing-targets.ps1 -RequireReleaseReady
+powershell -ExecutionPolicy Bypass -File scripts\collect-release-evidence.ps1 `
+  -Version 1.0.0 -Publisher '<approved publisher>' -RequireSigned
 ```
 
-`-Verify` must report `Valid`, the approved publisher, a trusted chain and `timestamped`. `-SelfTest`
-proves only the local signing machinery with a throwaway certificate; it is never release evidence.
+`collect-release-evidence.ps1` re-hashes every named input, reads the source commit/tree, signer and
+RFC 3161 timestamp, and fails unless the PE audit is release-ready and the publisher matches. It writes
+the exact source-to-artifact record used by the release review.
+
+`-Verify` requires `Valid`, a trusted chain and an RFC 3161 timestamp that `signtool verify /pa /tw`
+accepts; it prints the signer so the approved publisher can be checked. `verify-installer-payload.ps1`
+extracts the embedded app and uninstaller; when `-ExpectedPublisher` is omitted it derives the exact
+subject from the outer installer, so the three signatures must agree on the same publisher. `-SelfTest` proves only the
+local signing machinery with a throwaway certificate. A self-test that cannot obtain a timestamp
+exits 1 with `SELF-TEST INCOMPLETE`; a successful self-test still never counts as release evidence
+and its self-signed chain is expected to fail trusted-chain verification.
 
 ## 4. Artifact stage
 
@@ -109,10 +143,19 @@ On the clean SAC-on machine, using the exact installer whose SHA-256 matches the
 1. Capture the security state with `scripts\capture-security-state.ps1` (SAC=1, Defender real-time,
    no exclusions) and the signed installer's `Get-AuthenticodeSignature`.
 2. Install with the per-user installer; do not elevate unless the product explicitly requires it.
-3. Run the acceptance matrix (`V1_ACCEPTANCE_MATRIX.md`), including first-run setup, upgrade from
-   0.8.0 with user data, repair, uninstall preserving data, and the required-check/tamper rows.
-4. Record the actual SmartScreen/SAC prompt; never claim a warning did not appear.
-5. Write `docs/evidence/v1.0.0-clean-sac.json` in the schema `docs/evidence/SCHEMA.md` defines, with
+3. Run the acceptance matrix (`V1_ACCEPTANCE_MATRIX.md`) and the full `FINAL_ACCEPTANCE_RUNBOOK.md`,
+   including first-run setup, upgrade from 0.8.0 with user data, repair, uninstall preserving data,
+   installed app/uninstaller signatures, and the required-check/tamper rows.
+4. Verify the installed app **and the NSIS-generated uninstaller** are signed and timestamped, then
+   audit the installed tree; neither is covered by the installer signature alone:
+
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File scripts\verify-install.ps1 -RequireSignature -Uninstall
+   powershell -ExecutionPolicy Bypass -File scripts\audit-signing-targets.ps1 `
+     -InstalledRoot (Join-Path $env:LOCALAPPDATA 'Programs\CreatorOS') -RequireReleaseReady
+   ```
+5. Record the actual SmartScreen/SAC prompt; never claim a warning did not appear.
+6. Write `docs/evidence/v1.0.0-clean-sac.json` in the schema `docs/evidence/SCHEMA.md` defines, with
    `artifact_sha256` equal to the installer hash, `sac.state=1`, `installer.signature_status=Valid`,
    `tests.installed/launched/backend_healthy/first_run_completed/uninstall_preserved_data=true`,
    and a date within 30 days.

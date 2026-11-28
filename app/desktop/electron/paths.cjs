@@ -16,6 +16,7 @@
 //     silently orphan every stored credential, so the directory name is a constant here, not a
 //     side effect of a rename.
 const path = require('node:path');
+const { fileURLToPath } = require('node:url');
 
 //: The data root (ADR-01). Existing installs keep their location through CREATOROS_ROOT or
 //: config/bootstrap.json; this compiled default only applies to a first run on a new machine.
@@ -49,8 +50,13 @@ function resolveRoot(env = process.env) {
  * `exists` is injected so a test can describe a layout without creating files.
  */
 function resolveBackendDir({ env = process.env, isPackaged = false, resourcesPath, moduleDir, exists }) {
-  const override = (env.CREATOROS_BACKEND_DIR || '').trim();
-  if (override) return path.resolve(override);
+  // A packaged app must never load executable code from an environment-selected directory. The
+  // integrity manifest would reject a swapped tree anyway, but refusing the override removes the
+  // attack surface instead of relying on a downstream check.
+  if (!isPackaged) {
+    const override = (env.CREATOROS_BACKEND_DIR || '').trim();
+    if (override) return path.resolve(override);
+  }
   if (isPackaged) {
     if (!resourcesPath) throw new Error('resourcesPath is required when packaged');
     return path.join(resourcesPath, 'backend');
@@ -99,6 +105,66 @@ function resolveRenderer({ isPackaged, moduleDir, devUrl }) {
 }
 
 /**
+ * Restrict in-window navigation to the exact dev server origin or exact packaged renderer file.
+ * Arbitrary `file://` URLs must not load inside the privileged BrowserWindow.
+ */
+function isAllowedNavigationUrl({ url, isDev, devUrl, rendererTarget }) {
+  if (typeof url !== 'string' || !url) return false;
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (isDev) {
+    if (!devUrl) return false;
+    try {
+      const expected = new URL(devUrl);
+      return parsed.origin === expected.origin;
+    } catch {
+      return false;
+    }
+  }
+  if (parsed.protocol !== 'file:' || !rendererTarget) return false;
+  try {
+    const candidatePath = path.resolve(fileURLToPath(parsed));
+    const expectedPath = path.resolve(rendererTarget);
+    if (process.platform === 'win32') {
+      return candidatePath.toLowerCase() === expectedPath.toLowerCase();
+    }
+    return candidatePath === expectedPath;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Containment check for `shell.openPath` that blocks sibling-prefix escapes (`CreatorOS-evil`),
+ * cross-drive paths and, when `realpath` is provided, symlink escapes.
+ */
+function isWithinRoot(rootDir, targetPath, { exists, realpath } = {}) {
+  if (typeof rootDir !== 'string' || !rootDir || typeof targetPath !== 'string' || !targetPath) {
+    return false;
+  }
+  let resolvedRoot = path.resolve(rootDir);
+  let resolvedTarget = path.resolve(targetPath);
+  if (exists && realpath) {
+    try {
+      if (exists(resolvedRoot)) resolvedRoot = realpath(resolvedRoot);
+      if (exists(resolvedTarget)) resolvedTarget = realpath(resolvedTarget);
+    } catch {
+      return false;
+    }
+  }
+  const comparableRoot = process.platform === 'win32' ? resolvedRoot.toLowerCase() : resolvedRoot;
+  const comparableTarget = process.platform === 'win32' ? resolvedTarget.toLowerCase() : resolvedTarget;
+  const rel = path.relative(comparableRoot, comparableTarget);
+  if (rel === '') return true;
+  if (rel === '..' || rel.startsWith('..' + path.sep) || rel.startsWith('../')) return false;
+  return !path.isAbsolute(rel);
+}
+
+/**
  * The window/taskbar icon.
  *
  * Packaged builds ship it as `resources/icon.ico` (extraResources) because the executable keeps the
@@ -120,6 +186,8 @@ module.exports = {
   USER_DATA_DIRNAME,
   backendArgs,
   defaultRoot,
+  isAllowedNavigationUrl,
+  isWithinRoot,
   resolveBackendCommand,
   resolveBackendDir,
   resolveIcon,

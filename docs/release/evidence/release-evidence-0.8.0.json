@@ -1,0 +1,159 @@
+﻿{
+    "schema":  "creatoros.release-evidence.v1",
+    "generated_at":  "2026-11-27T13:39:33.5220601Z",
+    "release":  "0.8.0",
+    "artifact":  {
+                     "name":  "CreatorOS-Setup-0.8.0.exe",
+                     "size_bytes":  139882940,
+                     "sha256":  "a45ffb1e4e499a9c1ae055232774d339e8fe109f52717cf5b42befa7c66d7352"
+                 },
+    "source":  {
+                   "commit":  "35924e536590c1aa61cab6f0bf2d418363f7f3c1",
+                   "commit_date":  "2026-11-27T12:42:08+01:00",
+                   "tree":  "722f820b75cb273c60a031e1e48a4534b16b1f52",
+                   "clean_tree":  true,
+                   "source_timestamp":  "2026-11-27T12:42:08+01:00"
+               },
+    "build":  {
+                  "builder":  "scripts/build-release.ps1",
+                  "built_at":  "2026-11-27T11:48:30.8267790Z",
+                  "payload_tree_sha256":  "0475d2b19897da44df336280b86ef4f44637ec0a8d1a282253d6fcc49d549941",
+                  "payload_file_count":  2645,
+                  "runtime_manifest_sha256":  "e6b25a84725b2bf3375131fc36f5b4757aa64430c35251da8e95f50ef2ff7b0d"
+              },
+    "signature":  {
+                      "status":  "NotSigned",
+                      "status_message":  "Le fichier D:\\CreatorOS\\releases\\0.8.0\\CreatorOS-Setup-0.8.0.exe n’est pas signé numériquement. Vous ne pouvez pas exécuter ce script sur le système actuel. Pour plus d’informations sur l’exécution de scripts et la définition de stratégies d’exécution, voir la rubrique about_Execution_Policies à l’adresse https://go.microsoft.com/fwlink/?LinkID=135170",
+                      "signer_subject":  null,
+                      "signer_issuer":  null,
+                      "signer_thumbprint":  null,
+                      "signer_serial":  null,
+                      "signer_not_before":  null,
+                      "signer_not_after":  null,
+                      "timestamp_present":  false,
+                      "timestamp_subject":  null,
+                      "timestamp_not_before":  null,
+                      "timestamp_not_after":  null,
+                      "signtool_verified":  false,
+                      "signtool_exit":  1,
+                      "signtool_output":  "File: D:\\CreatorOS\\releases\\0.8.0\\CreatorOS-Setup-0.8.0.exe\r\nIndex  Algorithm  Timestamp    \r\n========================================",
+                      "publisher_matches":  false
+                  },
+    "sboms":  {
+                  "sbom_artifact":  {
+                                        "serial_number":  "urn:uuid:ca732e3e-ad78-527c-a30f-a9a0a22e1383",
+                                        "spec_version":  "1.5",
+                                        "component":  "CreatorOS",
+                                        "component_version":  "0.8.0"
+                                    },
+                  "sbom_source":  {
+                                      "serial_number":  "urn:uuid:b9d20cd7-8dc8-5a56-86c9-4e68e06db4fc",
+                                      "spec_version":  "1.5",
+                                      "component":  "CreatorOS",
+                                      "component_version":  "0.8.0"
+                                  },
+                  "sbom_prerequisites":  {
+                                             "serial_number":  "urn:uuid:5937cb04-9cba-5f42-ad48-b8ace7914ff5",
+                                             "spec_version":  "1.5",
+                                             "component":  "CreatorOS",
+                                             "component_version":  "0.8.0"
+                                         }
+              },
+    "signing_audit":  {
+                          "path":  "docs\\release\\evidence\\signing-target-audit-0.8.0.json",
+                          "sha256":  "abf5e0fe50b3bc08580f7dfd18de40b4e7d1c8cc2dc5ee7f7fb355c6d570eab6",
+                          "pe_files":  60,
+                          "must_sign":  2,
+                          "must_sign_failures":  2,
+                          "vendor_failures":  0,
+                          "review_required":  0,
+                          "release_ready":  false
+                      },
+    "files":  {
+                  "installer":  {
+                                    "label":  "installer",
+                                    "name":  "CreatorOS-Setup-0.8.0.exe",
+                                    "size_bytes":  139882940,
+                                    "sha256":  "a45ffb1e4e499a9c1ae055232774d339e8fe109f52717cf5b42befa7c66d7352"
+                                },
+                  "provenance":  {
+                                     "label":  "release-provenance",
+                                     "name":  "release-provenance.json",
+                                     "size_bytes":  1026,
+                                     "sha256":  "d9f6e84c0793499d35ad9e8dd39edd60cdee1fd21af3266e14b63e202fc2cc12"
+                                 },
+                  "sbom_artifact":  {
+                                        "label":  "artifact SBOM",
+                                        "name":  "sbom.cdx.json",
+                                        "size_bytes":  53618,
+                                        "sha256":  "3442b0cc34431eaf20311560fb13431e028a729af55d2b7a9ec59a135c035e1a"
+                                    },
+                  "sbom_source":  {
+                                      "label":  "source SBOM",
+                                      "name":  "sbom-source.cdx.json",
+                                      "size_bytes":  33220,
+                                      "sha256":  "8722fbd7e46a670373aca279e9c37cab8e56ec2fae105a5e10a48b657df7c113"
+                                  },
+                  "sbom_prerequisites":  {
+                                             "label":  "prerequisites SBOM",
+                                             "name":  "sbom-prerequisites.cdx.json",
+                                             "size_bytes":  5065,
+                                             "sha256":  "eda64f9f305da76413eab06902171914b842124404ef3aeeb27aa1c71ede0954"
+                                         },
+                  "runtime_inventory":  {
+                                            "label":  "runtime inventory",
+                                            "name":  "runtime-inventory.json",
+                                            "size_bytes":  295119,
+                                            "sha256":  "7c7e11a66242aeb54c8eaa7260f904ca01ddb8d36bfdaa4da44f97ee708f93c3"
+                                        },
+                  "runtime_manifest":  {
+                                           "label":  "committed runtime manifest",
+                                           "name":  "runtime-manifest.json",
+                                           "size_bytes":  7939,
+                                           "sha256":  "e6b25a84725b2bf3375131fc36f5b4757aa64430c35251da8e95f50ef2ff7b0d"
+                                       },
+                  "sha256sums":  {
+                                     "label":  "SHA256SUMS",
+                                     "name":  "SHA256SUMS.txt",
+                                     "size_bytes":  425,
+                                     "sha256":  "1cb2df90c75c1b1fc01dcab46182eaccb32d05a0d54c0aca0c7c9cdb6b4b7757"
+                                 },
+                  "blockmap":  {
+                                   "label":  "blockmap",
+                                   "name":  "CreatorOS-Setup-0.8.0.exe.blockmap",
+                                   "size_bytes":  147446,
+                                   "sha256":  "2ee80c12d8d044c5867151af710f9f8b6570eab4bfb7f7fe4aa4a081be00dfee"
+                               },
+                  "signing_audit":  {
+                                        "label":  "PE signing audit",
+                                        "name":  "signing-target-audit-0.8.0.json",
+                                        "size_bytes":  61941,
+                                        "sha256":  "abf5e0fe50b3bc08580f7dfd18de40b4e7d1c8cc2dc5ee7f7fb355c6d570eab6"
+                                    }
+              },
+    "checks":  {
+                   "provenance_artifact_hash_matches":  true,
+                   "provenance_artifact_name_matches":  true,
+                   "provenance_release_matches":  true,
+                   "provenance_clean_tree":  true,
+                   "artifact_sbom_hash_matches":  true,
+                   "source_sbom_hash_matches":  true,
+                   "prerequisites_sbom_hash_matches":  true,
+                   "runtime_manifest_hash_matches":  true,
+                   "runtime_inventory_payload_matches":  true,
+                   "signature_valid":  false,
+                   "timestamp_present":  false,
+                   "timestamp_verified":  false,
+                   "publisher_matches":  null,
+                   "signing_audit_release_ready":  false
+               },
+    "failures":  [
+                     "check failed: signature_valid",
+                     "check failed: timestamp_present",
+                     "check failed: timestamp_verified",
+                     "check failed: signing_audit_release_ready",
+                     "provenance source_commit 35924e536590c1aa61cab6f0bf2d418363f7f3c1 is not the checked-out HEAD 8849c3432867d7457bada5c6e1da9c13a97c1e95",
+                     "provenance source_timestamp does not match the checked-out commit"
+                 ],
+    "release_ready":  false
+}

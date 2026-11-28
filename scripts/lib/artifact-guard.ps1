@@ -24,7 +24,7 @@
       - -AllowUnsigned: also accept Status NotSigned, and say loudly that the build must not be
         published. Use it for local development builds only.
       - -RequireSignature: require Status Valid, a signer certificate and an RFC 3161 timestamp
-        (TimeStamperCertificate). Use it for release evidence.
+        whose token and chain verify with signtool /tw. Presence alone is not accepted.
       - A signature that exists but is not valid (HashMismatch, NotTrusted, UnknownError, ...) is
         always refused, with or without -AllowUnsigned.
 
@@ -53,6 +53,8 @@
 .EXAMPLE
     Assert-ArtifactVerified -Path releases\1.0.0\CreatorOS-Setup-1.0.0.exe -RequireSignature -ChecksumFile releases\1.0.0\SHA256SUMS.txt
 #>
+
+. (Join-Path $PSScriptRoot 'signature-verification.ps1')
 
 function Assert-ArtifactVerified {
     [CmdletBinding()]
@@ -137,6 +139,7 @@ function Assert-ArtifactVerified {
     $signatureStatus = [string]$signature.Status
     $signed = ($signatureStatus -eq 'Valid')
     $timestamped = ($null -ne $signature.TimeStamperCertificate)
+    $timestampVerified = if ($timestamped) { Test-Rfc3161Timestamp -Path $artifact } else { $false }
 
     if ($RequireSignature) {
         if ($signatureStatus -ne 'Valid') {
@@ -147,6 +150,9 @@ function Assert-ArtifactVerified {
         }
         if ($null -eq $signature.TimeStamperCertificate) {
             throw ("ARTIFACT GUARD: -RequireSignature: {0} is signed but has no RFC 3161 timestamp (TimeStamperCertificate is empty)" -f $artifactName)
+        }
+        if (-not $timestampVerified) {
+            throw ("ARTIFACT GUARD: -RequireSignature: {0} has a timestamp certificate but signtool /tw did not verify the token and chain" -f $artifactName)
         }
     } elseif ($signatureStatus -eq 'NotSigned') {
         if (-not $AllowUnsigned) {
@@ -159,6 +165,8 @@ function Assert-ArtifactVerified {
         throw ("ARTIFACT GUARD: {0} has an invalid Authenticode signature (status={1}).{2}" -f $artifactName, $signatureStatus, $statusMessage)
     } elseif (-not $timestamped) {
         Write-Warning ("{0} is signed but carries no RFC 3161 timestamp; acceptable for a local build, not for release evidence (-RequireSignature enforces it)." -f $artifactName)
+    } elseif (-not $timestampVerified) {
+        Write-Warning ("{0} carries a timestamp certificate that signtool /tw did not verify; it is not release evidence." -f $artifactName)
     }
 
     return [pscustomobject]@{
@@ -169,6 +177,7 @@ function Assert-ArtifactVerified {
         SignatureStatus = $signatureStatus
         Signed = $signed
         Timestamped = $timestamped
+        TimestampVerified = $timestampVerified
         Unsigned = ($signatureStatus -eq 'NotSigned')
     }
 }

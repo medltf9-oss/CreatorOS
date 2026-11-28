@@ -10,8 +10,10 @@
       2. backend bundle   signed interpreter + pure-Python payload -> installer_builds\backend
       3. renderer         vite build (typecheck first)
       4. installer        electron-builder -> releases\<version>\CreatorOS-Setup-<version>.exe
-      5. signing          when CSC_LINK or -CertificateThumbprint is supplied: sign-release.ps1 signs and
-                          verifies the artefacts; -RequireSignature makes an unsigned build fail
+                           the afterPack hook signs CreatorOS.exe and the NSIS target signs the embedded
+                           uninstaller before either is compressed into the installer
+      5. signing          when -CertificateThumbprint is supplied: sign-release.ps1 re-signs the
+                           installer and verifies the artefacts; -RequireSignature makes an unsigned build fail
       6. manifest         SHA-256 + size of every artefact into releases\<version>\SHA256SUMS.txt
 
     It does not install. Installing is `installer_builds\verify-install.ps1` (or double-clicking the
@@ -29,12 +31,12 @@
     Reuse an existing installer_builds\backend (useful when only the renderer changed).
 
 .PARAMETER CertificateThumbprint
-    SHA-1 thumbprint of a CA-issued code-signing certificate in the Windows certificate store.
-    Alternative to CSC_LINK; the private key stays in the token/HSM.
+    SHA-1 thumbprint of a CA-issued code-signing certificate in the Windows certificate store. The
+    private key stays in the token/HSM and no password is passed on a command line.
 
 .PARAMETER RequireSignature
-    Fail before building if neither CSC_LINK nor -CertificateThumbprint is supplied. Use this for a
-    release build; an unsigned build is only for local testing.
+    Fail before building if -CertificateThumbprint is not supplied. Use this for a release build; an
+    unsigned build is only for local testing.
 #>
 [CmdletBinding()]
 param(
@@ -56,6 +58,38 @@ function Assert-Exists($path, $what) {
     if (-not (Test-Path $path)) { throw "$what missing: $path" }
 }
 
+function Start-BuildTimestampRelay {
+    param([string]$TimestampUrl)
+    if ($TimestampUrl -notmatch '^https://') { throw "refusing a non-TLS timestamp URL: $TimestampUrl" }
+    $node = (Get-Command node -ErrorAction Stop).Source
+    $port = Get-Random -Minimum 49152 -Maximum 60000
+    $out = Join-Path $env:TEMP ("creatoros-build-tsa-" + [Guid]::NewGuid().ToString('N') + '.out')
+    $err = Join-Path $env:TEMP ("creatoros-build-tsa-" + [Guid]::NewGuid().ToString('N') + '.err')
+    $process = Start-Process -FilePath $node -ArgumentList @((Join-Path $repo 'scripts\tsa-proxy.cjs'), '--port', $port, '--target', $TimestampUrl) -PassThru -WindowStyle Hidden -RedirectStandardOutput $out -RedirectStandardError $err
+    $url = $null
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-Path -LiteralPath $out) {
+            $line = Get-Content -LiteralPath $out -Raw -ErrorAction SilentlyContinue
+            if ($line -match 'READY (http://127\.0\.0\.1:\d+/)') { $url = $Matches[1]; break }
+        }
+        if ($process.HasExited) { break }
+        Start-Sleep -Milliseconds 100
+    }
+    if (-not $url) {
+        if (-not $process.HasExited) { Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue }
+        $detail = if (Test-Path $err) { Get-Content $err -Raw } else { 'no relay diagnostics' }
+        throw "the RFC 3161 loopback relay did not start: $detail"
+    }
+    return [pscustomobject]@{ Process = $process; Url = $url; StdOut = $out; StdErr = $err }
+}
+function Stop-BuildTimestampRelay {
+    param($Relay)
+    if (-not $Relay) { return }
+    if (-not $Relay.Process.HasExited) { Stop-Process -Id $Relay.Process.Id -Force -ErrorAction SilentlyContinue }
+    Remove-Item -LiteralPath $Relay.StdOut, $Relay.StdErr -Force -ErrorAction SilentlyContinue
+}
+
 # --- versions ------------------------------------------------------------------------------
 $desktopVersion = (Get-Content (Join-Path $desktop 'package.json') -Raw | ConvertFrom-Json).version
 $backendVersion = ((Select-String -Path (Join-Path $backend 'pyproject.toml') -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value)
@@ -64,12 +98,24 @@ if ($Version) {
     if ($Version -ne $desktopVersion) { throw "-Version $Version does not match app\desktop\package.json ($desktopVersion)" }
 }
 Write-Step "release $desktopVersion"
-if ($RequireSignature -and -not $env:CSC_LINK -and -not $CertificateThumbprint) {
-    throw '-RequireSignature was set, but no CSC_LINK or -CertificateThumbprint is available; refusing to build an unsigned release'
+if ($RequireSignature -and -not $CertificateThumbprint) {
+    throw '-RequireSignature was set, but no -CertificateThumbprint is available; refusing to build an unsigned release'
+}
+# A PFX file forces electron-builder to pass a password on a child-process command line. Production
+# signing uses the certificate store/token interface only; import the PFX into CurrentUser\My once.
+$pfxEnvironment = @('CSC_LINK', 'WIN_CSC_LINK', 'CSC_KEY_PASSWORD', 'WIN_CSC_KEY_PASSWORD') | Where-Object { $_ -and (Test-Path Env:$_ ) }
+if ($pfxEnvironment.Count -gt 0) {
+    throw "CSC_LINK/PFX signing is not accepted for a release build (found $($pfxEnvironment -join ', ')): install the certificate in the Windows store and pass -CertificateThumbprint (the password stays out of process arguments)"
 }
 if ($backendVersion -ne $desktopVersion -or $settingsVersion -ne $desktopVersion) {
     throw "version mismatch: desktop=$desktopVersion backend/pyproject=$backendVersion backend/settings=$settingsVersion"
 }
+
+# The Electron runtime is a large, unsigned native dependency. Refuse to package it unless the
+# exact npm distribution matches the committed hash manifest and electron-builder uses that copy.
+Write-Step 'verify: pinned Electron runtime'
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $scriptDir 'verify-electron-runtime.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'the installed Electron runtime does not match the pinned hash manifest' }
 
 # --- 1. icons -------------------------------------------------------------------------------
 if ($SkipIcons) {
@@ -96,6 +142,9 @@ if ($SkipBackend) {
     & (Join-Path $backend '.venv\Scripts\python.exe') -B (Join-Path $scriptDir 'payload_metadata.py') `
         --check --payload $reusedBackend --project $backend
     if ($LASTEXITCODE -ne 0) { throw 'the reused backend first-party metadata does not match this commit' }
+    & (Join-Path $backend '.venv\Scripts\python.exe') -B (Join-Path $scriptDir 'backend_lock.py') `
+        --verify-payload $reusedBackend
+    if ($LASTEXITCODE -ne 0) { throw 'the reused backend failed the committed Python hash pin' }
 } else {
     Write-Step 'backend: assembling the interpreter bundle and verifying it'
     & (Join-Path $scriptDir 'build-backend.ps1')
@@ -118,9 +167,37 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'vite build failed' }
 
     # --- 4. installer -----------------------------------------------------------------------
+    Write-Step 'integrity: hashing the exact backend payload'
+    $integrityManifest = Join-Path $desktop 'electron\integrity-manifest.json'
+    $backendPayload = Join-Path $repo 'installer_builds\backend'
+    & (Join-Path $backend '.venv\Scripts\python.exe') -B (Join-Path $scriptDir 'generate_backend_integrity.py') `
+        --payload $backendPayload --output $integrityManifest
+    if ($LASTEXITCODE -ne 0) { throw 'backend integrity manifest generation failed' }
+    & (Join-Path $backend '.venv\Scripts\python.exe') -B (Join-Path $scriptDir 'generate_backend_integrity.py') `
+        --payload $backendPayload --output $integrityManifest --check
+    if ($LASTEXITCODE -ne 0) { throw 'backend integrity manifest does not match the built payload' }
+
     Write-Step 'installer: electron-builder'
-    & (Join-Path $desktop 'node_modules\.bin\electron-builder.cmd') --config electron-builder.yml --win --x64
-    if ($LASTEXITCODE -ne 0) { throw 'electron-builder failed' }
+    # The afterPack hook signs CreatorOS.exe before NSIS compresses it, and electron-builder signs the
+    # generated uninstaller while packing. sign-release.ps1 runs only after this step, so it cannot
+    # repair an unsigned app or uninstaller already embedded in the installer. The certificate
+    # thumbprint selects a store/token key; no PFX path or password reaches a child process.
+    $builderArguments = @('--config', 'electron-builder.yml', '--win', '--x64')
+    $relay = $null
+    try {
+        if ($CertificateThumbprint) {
+            $builderArguments += "--config.win.signtoolOptions.certificateSha1=$CertificateThumbprint"
+            # electron-builder signs the app, uninstaller and outer installer itself. Point all of
+            # its signtool calls at the loopback HTTPS relay; never let it use its HTTP default.
+            $relay = Start-BuildTimestampRelay -TimestampUrl 'https://timestamp.digicert.com'
+            $builderArguments += "--config.win.signtoolOptions.timeStampServer=$($relay.Url)"
+            $builderArguments += "--config.win.signtoolOptions.rfc3161TimeStampServer=$($relay.Url)"
+        }
+        & (Join-Path $desktop 'node_modules\.bin\electron-builder.cmd') @builderArguments
+        if ($LASTEXITCODE -ne 0) { throw 'electron-builder failed' }
+    } finally {
+        Stop-BuildTimestampRelay $relay
+    }
 } finally { Pop-Location }
 
 $releaseDir = Join-Path $repo "releases\$desktopVersion"
@@ -130,21 +207,47 @@ Assert-Exists (Join-Path $releaseDir 'win-unpacked\CreatorOS.exe') 'packaged app
 Assert-Exists (Join-Path $releaseDir 'win-unpacked\resources\backend\python.exe') 'bundled backend'
 Assert-Exists (Join-Path $releaseDir 'win-unpacked\resources\icon.ico') 'brand icon resource'
 
+Write-Step 'verify: Electron fuses and ASAR integrity resource'
+& node (Join-Path $scriptDir 'verify-runtime-hardening.cjs') --app (Join-Path $releaseDir 'win-unpacked')
+if ($LASTEXITCODE -ne 0) { throw 'the packaged app is missing the required Electron fuses or ASAR integrity resource' }
+
+# Hash-pin the bytes that were actually copied into resources/backend, not only the build tree.
+Write-Step 'verify: packaged Python payload hashes'
+& (Join-Path $backend '.venv\Scripts\python.exe') -B (Join-Path $scriptDir 'backend_lock.py') `
+    --verify-payload (Join-Path $releaseDir 'win-unpacked\resources\backend')
+if ($LASTEXITCODE -ne 0) { throw 'the packaged Python payload failed the committed hash pin' }
+
 # --- 5. signing (optional) --------------------------------------------------------------------
 # No certificate means no signature, and the manifest says so instead of implying one. With a
 # certificate, the signature is applied here - before the digests are taken - so SHA256SUMS.txt
 # describes the bytes that actually ship.
 $signatureLine = "# installer is unsigned (no code-signing certificate); see docs/CODE_SIGNING.md"
-if ($env:CSC_LINK -or $CertificateThumbprint) {
+if ($CertificateThumbprint) {
     Write-Step 'signing: sign-release.ps1'
     $signArguments = @('-Sign', '-Version', $desktopVersion)
     if ($CertificateThumbprint) { $signArguments += @('-Thumbprint', $CertificateThumbprint) }
     & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\sign-release.ps1') @signArguments
     if ($LASTEXITCODE -ne 0) { throw 'signing failed' }
     $signatureLine = "# signed and timestamped; verified with signtool and Get-AuthenticodeSignature"
+
+    # The installer signature is not evidence for the bytes it contains. Extract app-64.7z and the
+    # generated uninstaller from the finished installer and verify those exact files too.
+    Write-Step 'verify: embedded app and uninstaller'
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\verify-installer-payload.ps1') `
+        -Installer $setup -RequireSignature
+    if ($LASTEXITCODE -ne 0) { throw 'the installer payload is unsigned or does not match the signed app' }
 } else {
     Write-Warning 'no certificate supplied: the installer will be unsigned (docs\CODE_SIGNING.md)'
 }
+
+# The outer signature does not cover the NSIS container. Reconcile every PE inside it, and require a
+# timestamped CreatorOS signature on all three first-party images when a certificate was used.
+Write-Step 'verify: complete installer-inclusive PE inventory'
+$peAudit = Join-Path $releaseDir "A08-68-pe-inventory-$desktopVersion.json"
+$peArguments = @('-Installer', $setup, '-ExpectedApp', (Join-Path $releaseDir 'win-unpacked\CreatorOS.exe'), '-OutputJson', $peAudit)
+if ($CertificateThumbprint) { $peArguments += '-RequireReleaseReady' }
+& powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $repo 'scripts\audit-installer-pes.ps1') @peArguments
+if ($LASTEXITCODE -ne 0) { throw 'the installer-inclusive PE inventory failed the signing policy' }
 
 # --- 6. manifest ----------------------------------------------------------------------------
 Write-Step 'manifest: sizes and digests'
@@ -178,9 +281,11 @@ Assert-Exists $payloadDir 'packaged backend payload'
 $bundlePython = Join-Path $payloadDir 'python.exe'
 $metadataScript = Join-Path $repo 'scripts\payload_metadata.py'
 $sbomPath = Join-Path $releaseDir 'sbom.cdx.json'
-# A source SBOM names a commit. A modified tracked file would make that claim false.
-$dirty = (& git -C $repo status --porcelain --untracked-files=no)
-if ($dirty) { throw "release build from a dirty tree; commit or revert first:`n$dirty" }
+# A source SBOM names a commit. Any modified or untracked non-ignored file would make that claim
+# false, including files matched by packaging globs. Build outputs must be ignored by git.
+$dirty = (& git -C $repo status --porcelain --untracked-files=all)
+if ($dirty) { throw "release build from a dirty tree (tracked or untracked); commit, remove or ignore first:`n$dirty" }
+$cleanTree = [string]::IsNullOrWhiteSpace([string]$dirty)
 $sourceTimestamp = (& git -C $repo log -1 --format=%cI).Trim()
 $sourceCommit = (& git -C $repo rev-parse HEAD).Trim()
 if (-not $sourceTimestamp) { throw 'cannot read the source commit timestamp for a reproducible source SBOM' }
@@ -252,8 +357,8 @@ $provenance = [ordered]@{
     source_sbom_sha256 = (Get-FileHash -LiteralPath $sourceSbomPath -Algorithm SHA256).Hash.ToLowerInvariant()
     prerequisites_sbom_sha256 = (Get-FileHash -LiteralPath $prereqSbomPath -Algorithm SHA256).Hash.ToLowerInvariant()
     artifact_sbom_sha256 = (Get-FileHash -LiteralPath $sbomPath -Algorithm SHA256).Hash.ToLowerInvariant()
-    signed = [bool]($env:CSC_LINK -or $CertificateThumbprint)
-    clean_tree = $true
+    signed = [bool]$CertificateThumbprint
+    clean_tree = $cleanTree
     built_at = (Get-Date).ToUniversalTime().ToString('o')
 }
 $provenance | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $provenancePath -Encoding utf8

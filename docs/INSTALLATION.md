@@ -60,9 +60,10 @@ The build is **unsigned** (no code-signing certificate). Two options:
   CreatorOS icon, and registers the app under *Installed apps*. It is reversible with
   `scripts\uninstall-unpacked.ps1`.
 
-* **Sign the build** (correct for distribution): supply a certificate and rebuild —
-  `CSC_LINK=…; CSC_KEY_PASSWORD=…` then `powershell -File scripts\build-release.ps1`. Smart App Control
-  accepts a signed installer.
+* **Sign the build** (correct for distribution): install the CA-issued certificate in the Windows
+  store/token and rebuild with `powershell -File scripts\build-release.ps1 -RequireSignature
+  -CertificateThumbprint <thumbprint>`. PFX/`CSC_LINK` is rejected so no password reaches a child
+  process. A valid signature is necessary but does not by itself guarantee Smart App Control acceptance.
 
 Nothing in this repository changes a Windows security setting, and you should not have to either. The
 2026-11-25 acceptance run was only possible because the owner of the test machine turned Smart App

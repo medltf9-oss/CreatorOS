@@ -10,7 +10,8 @@ publicly trusted certificate authority (CA) is in the owner's control and the si
 been verified.
 
 This document is procurement guidance, not a purchase, approval, or legal opinion. Prices and
-availability must be confirmed at checkout; they change.
+availability must be confirmed at checkout; they change. The fill-in identity form and the exact
+token/build sequence are in `PUBLISHER_IDENTITY_PACKAGE.md`.
 
 ## 1. What must be purchased
 
@@ -210,7 +211,8 @@ is separate and must be earned.
 - The public certificate (.cer/.crt) only — never the private key.
 - The exact publisher name to display in release notes.
 - Confirmation of which timestamp authority to use (default: DigiCert RFC 3161,
-  http://timestamp.digicert.com).
+  https://timestamp.digicert.com; there is no insecure HTTP fallback). `signtool /tr` on this SDK rejects
+  HTTPS targets, so the build uses a loopback HTTP-to-HTTPS relay and verifies the token/chain with `/tw`.
 
 Once the token is present on the signing machine, the existing scripts\sign-release.ps1 can
 sign with -Thumbprint, timestamp with /tr, and verify the chain. A hardware token is supported

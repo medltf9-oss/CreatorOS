@@ -1,10 +1,15 @@
 # v1.0.0 acceptance matrix
 
-**Status:** Wave 4, 2026-11-26. **No v1.0.0 release candidate exists.** The audit machine has Smart
+**Status:** Wave 4 baseline, 2026-11-26; expanded for final operations on 2026-11-27 in
+`FINAL_ACCEPTANCE_RUNBOOK.md`. **No v1.0.0 release candidate exists.** The audit machine has Smart
 App Control off (`VerifiedAndReputablePolicyState = 0`) and no code-signing certificate, so no row
 here is claimed as v1.0.0 acceptance evidence. Section A is the Wave 3 execution log; current
 payload, SBOM, test and CI numbers are in `WAVE4_RELEASE_REPORT.md` and supersede rows S3/S5/S7/S8.
 S9 is closed by Wave 4.
+
+The authoritative end-to-end procedure, including exact commands and evidence fields, is
+`FINAL_ACCEPTANCE_RUNBOOK.md`. This file remains the historical matrix and must not be used alone to
+claim v1.0.0 acceptance.
 
 Three classes are kept apart on purpose:
 
@@ -49,6 +54,11 @@ the development Electron shell against the built renderer, as documented in `SET
 These need the signed RC because the harnesses refuse an artifact unless its bytes match
 `SHA256SUMS.txt` and its signature satisfies `-RequireSignature`. `-AllowUnsigned` exists for local
 development only and its output is never release evidence.
+
+`production-health.ps1` is **not** usable on the clean no-developer-tools machine: it invokes Node and
+the repository UI harness. Use `FINAL_ACCEPTANCE_RUNBOOK.md` there, with `verify-install.ps1` plus manual
+UI/security checks. The A2/A4 rows above are the engineering-workstation form, not the clean-machine
+form; the upgrade leg is explicitly non-SAC because the accepted 0.8.0 installer is unsigned.
 
 ## C. Owner-only
 

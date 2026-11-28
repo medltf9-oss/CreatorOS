@@ -64,6 +64,27 @@ function Check($name, $ok, $detail) {
     $script:results += [pscustomobject]@{ check = $name; ok = [bool]$ok; detail = $detail }
 }
 
+function Get-InstallAclProblems([string]$Path) {
+    # The per-user install inherits %LOCALAPPDATA%'s ACL. Detect environments where that inheritance
+    # grants write access to a broad identity (redirected/roaming profiles on a share, or a policy that
+    # weakens the profile ACL). Do not add deny ACEs: the owner and Administrators can rewrite any DACL
+    # on this tree, and denying the owner would break uninstall/repair.
+    $acl = Get-Acl -LiteralPath $Path
+    $userSid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+    $allowed = @($userSid, 'S-1-5-18', 'S-1-5-32-544')
+    $writeMask = 0x00000002 -bor 0x00000004 -bor 0x00000010 -bor 0x00000040 -bor 0x00000100 -bor 0x00010000 -bor 0x00040000 -bor 0x00080000
+    $problems = @()
+    foreach ($rule in @($acl.Access)) {
+        if ($rule.AccessControlType -ne 'Allow') { continue }
+        $sid = try { $rule.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value } catch { '' }
+        if (-not $sid -or ($allowed -contains $sid)) { continue }
+        if (([int]$rule.FileSystemRights -band $writeMask) -ne 0) {
+            $problems += "$($rule.IdentityReference) has $($rule.FileSystemRights)"
+        }
+    }
+    return $problems
+}
+
 if (-not (Test-Path $setup)) { throw "installer not found: $setup (run scripts\build-release.ps1)" }
 
 # Verify the bytes and the signature immediately before the installer runs: a stale, tampered or
@@ -73,12 +94,15 @@ $guardArguments = @{ Path = $setup }
 if ($ChecksumFile) { $guardArguments['ChecksumFile'] = $ChecksumFile }
 if ($RequireSignature) { $guardArguments['RequireSignature'] = $true }
 if ($AllowUnsigned) { $guardArguments['AllowUnsigned'] = $true }
+$outerSignerSubject = ''
 try {
     $artifact = Assert-ArtifactVerified @guardArguments
     if ($artifact.Unsigned) {
         $signatureSummary = 'UNSIGNED dev build, must not be published'
     } else {
-        $signatureSummary = "signature=$($artifact.SignatureStatus), timestamped=$($artifact.Timestamped)"
+        $outerSig = Get-AuthenticodeSignature -LiteralPath $setup
+        $outerSignerSubject = if ($outerSig.SignerCertificate) { [string]$outerSig.SignerCertificate.Subject } else { '' }
+        $signatureSummary = "signature=$($artifact.SignatureStatus), timestamp_present=$($artifact.Timestamped), timestamp_verified=$($artifact.TimestampVerified), signer=$outerSignerSubject"
     }
     Check 'installer artifact verified' $true ("sha256={0}..., {1}" -f $artifact.Sha256.Substring(0, 16), $signatureSummary)
 } catch {
@@ -103,7 +127,7 @@ try {
         Check 'installer starts' $false 'Smart App Control blocked the unsigned installer'
         Write-Host ""
         Write-Host "  Smart App Control refused to run this build. Two supported ways forward:" -ForegroundColor Yellow
-        Write-Host "    a) sign the build: set CSC_LINK / CSC_KEY_PASSWORD and rebuild (see docs/RELEASE_NOTES_$desktopVersion.md)" -ForegroundColor Yellow
+        Write-Host "    a) sign the build with a CA-issued certificate in the Windows store: scripts\build-release.ps1 -CertificateThumbprint <thumbprint> -RequireSignature" -ForegroundColor Yellow
         Write-Host "    b) install without the installer: powershell -File scripts\install-unpacked.ps1" -ForegroundColor Yellow
         Write-Host ""
     } else {
@@ -114,6 +138,25 @@ try {
 }
 
 Check 'installed executable' (Test-Path $installedExe) $installedExe
+if (Test-Path $installDir) {
+    try {
+        $aclProblems = @(Get-InstallAclProblems $installDir)
+        Check 'install directory ACL' ($aclProblems.Count -eq 0) $(if ($aclProblems.Count) { $aclProblems -join '; ' } else { 'only the current user, SYSTEM and Administrators can write' })
+    } catch {
+        Check 'install directory ACL' $false $_.Exception.Message
+    }
+}
+if ($RequireSignature -and (Test-Path $installedExe)) {
+    # The installer signature does not automatically cover the installed app shell. Check both bytes
+    # that the user will execute and the uninstaller NSIS generated, because build-release.ps1 signs
+    # the app separately and electron-builder signs the embedded uninstaller at pack time.
+    $appSignature = Get-AuthenticodeSignature -LiteralPath $installedExe
+    $appTimestamped = [bool]($appSignature.TimeStamperCertificate)
+    $appTimestampVerified = Test-Rfc3161Timestamp -Path $installedExe
+    $appSubject = if ($appSignature.SignerCertificate) { [string]$appSignature.SignerCertificate.Subject } else { '' }
+    $appSubjectMatch = [bool]$outerSignerSubject -and ($appSubject -ceq $outerSignerSubject)
+    Check 'installed app signature' ($appSignature.Status -eq 'Valid' -and $appTimestampVerified -and $appSubjectMatch) "status=$($appSignature.Status), timestamp_present=$appTimestamped, timestamp_verified=$appTimestampVerified, subject_match=$appSubjectMatch ($appSubject)"
+}
 
 $shell = New-Object -ComObject WScript.Shell
 foreach ($pair in @(@('desktop shortcut', $desktopLink), @('start menu shortcut', $startLink))) {
@@ -182,6 +225,14 @@ if ($Uninstall) {
     Write-Host "`n==> uninstalling" -ForegroundColor Cyan
     $uninstaller = Join-Path $installDir 'Uninstall CreatorOS.exe'
     if (Test-Path $uninstaller) {
+        if ($RequireSignature) {
+            $uninstallerSignature = Get-AuthenticodeSignature -LiteralPath $uninstaller
+            $uninstallerTimestamped = [bool]($uninstallerSignature.TimeStamperCertificate)
+            $uninstallerTimestampVerified = Test-Rfc3161Timestamp -Path $uninstaller
+            $uninstallerSubject = if ($uninstallerSignature.SignerCertificate) { [string]$uninstallerSignature.SignerCertificate.Subject } else { '' }
+            $uninstallerSubjectMatch = [bool]$outerSignerSubject -and ($uninstallerSubject -ceq $outerSignerSubject)
+            Check 'uninstaller signature' ($uninstallerSignature.Status -eq 'Valid' -and $uninstallerTimestampVerified -and $uninstallerSubjectMatch) "status=$($uninstallerSignature.Status), timestamp_present=$uninstallerTimestamped, timestamp_verified=$uninstallerTimestampVerified, subject_match=$uninstallerSubjectMatch ($uninstallerSubject)"
+        }
         $u = Start-Process -FilePath $uninstaller -ArgumentList '/S' -PassThru
         $u.WaitForExit(240000) | Out-Null
         $u.Refresh()

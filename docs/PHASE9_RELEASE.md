@@ -3,6 +3,11 @@
 **Status: delivered** (`0.8.0`, installer built and verified). Written before implementation, updated
 as each milestone landed, so the deviations at the end are visible rather than folded in.
 
+> **Historical record.** Wave 6 supersedes the packaging mechanics here: ASAR integrity and Electron
+> fuses are now enabled, the app is signed by `afterPack` before NSIS, and Electron 45.4.1 is
+> hash-pinned. Do not use this phase's `disableAsarIntegrity: true` instruction for a new build; see
+> `docs/CODE_SIGNING.md` and `docs/release/PRODUCTION_BUILD_CONFIG.md`.
+
 Baseline: Phase 8 complete at `a9bf055` (`0.7.0` code, `phase-8.24` API).
 
 ---
@@ -89,7 +94,7 @@ Anything that cannot be proven is stated as a blocker with the exact remedy, not
 
 | Limit | Consequence | Remedy |
 | --- | --- | --- |
-| **Smart App Control is ON** on this machine | a newly built **unsigned installer** may be refused; the app and backend are fine because they are copies of signed binaries | sign the build (`CSC_LINK`), or install with `scripts\install-unpacked.ps1` |
+| **Smart App Control is ON** on this machine | a newly built **unsigned installer** may be refused; the app and backend are fine because they are copies of signed binaries | sign with a CA-issued certificate in the Windows store and `scripts\build-release.ps1 -CertificateThumbprint <thumbprint> -RequireSignature` (PFX/`CSC_LINK` is rejected), or install with `scripts\install-unpacked.ps1` |
 | No code-signing certificate | the installer is unsigned; SmartScreen shows "unknown publisher" on machines without SAC | buy a certificate; the build path is ready for it |
 | No Meta / TikTok app, no connected accounts | no live provider metric has ever been collected | documented as category C–F blockers in `docs/evidence/P8.md` |
 | No Ollama models bundled | AI pages report the gateway as unavailable; everything else works | install Ollama + pull models (unchanged from Phase 3) |

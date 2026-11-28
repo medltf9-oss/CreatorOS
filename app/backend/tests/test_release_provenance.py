@@ -30,8 +30,8 @@ def test_build_release_writes_the_stamp_and_gate_requires_it():
     for binding in ("artifact_sha256", "source_commit", "payload_tree_sha256", "runtime_manifest_sha256"):
         assert binding in build
         assert binding in gate
-    # A dirty tracked tree cannot produce a provenance claim for a commit.
-    assert "status --porcelain --untracked-files=no" in build
+    # Any non-ignored untracked or modified file breaks the clean_tree claim, not just tracked edits.
+    assert "status --porcelain --untracked-files=all" in build
 
 
 def test_readme_does_not_advertise_a_bypass_path():

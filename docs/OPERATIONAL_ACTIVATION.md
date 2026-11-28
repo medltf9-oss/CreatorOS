@@ -226,7 +226,7 @@ separate approval; until TikTok grants it, CreatorOS will not offer it.
 ## 6. Signed distribution
 
 **Status: blocked on a certificate, which is a purchase.** No certificate exists on this machine, so
-`CSC_LINK` is unset and both artefacts are `NotSigned`:
+no signing thumbprint is configured and both artefacts are `NotSigned`:
 
 ```
 CreatorOS-Setup-0.8.0.exe   NotSigned   no timestamp
@@ -235,19 +235,18 @@ Smart App Control           enforced (ON)
 signtool                    present, timestamp server reachable
 ```
 
-The signing path itself was re-proven in this phase with a throwaway certificate
-(`scripts/sign-release.ps1 -SelfTest`): sign → `UnknownError`/`UntrustedRoot` (exactly right for a
-self-signed certificate) → timestamped → tampering detected as `HashMismatch` → certificate and
-temporary files removed afterwards. It does **not** claim that Smart App Control accepts a self-signed
-installer; it does not.
+The local signing path was exercised with a throwaway certificate (`scripts/sign-release.ps1
+-SelfTest`): sign -> `UnknownError`/`UntrustedRoot` (exactly right for a self-signed certificate) ->
+tampering detected as `HashMismatch` -> certificate and temporary files removed. The timestamp leg was
+**not** obtained in this environment (HTTPS 443 blocked), so the self-test correctly returned
+`SELF-TEST INCOMPLETE`. It does **not** claim Smart App Control acceptance.
 
-What is needed: an **OV** certificate (exportable `.pfx`, cheapest) or an **EV** certificate (hardware
-token or cloud HSM, immediate SmartScreen reputation). Then:
+What is needed: a **CA-issued** certificate with a non-exportable key in a hardware token or cloud HSM.
+Then:
 
 ```powershell
-$env:CSC_LINK = 'C:\keys\creatoros-codesign.pfx'
-$env:CSC_KEY_PASSWORD = '<password>'          # never printed, never written to a file
-powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1   # signs, verifies, then writes SHA256SUMS.txt
+powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1 -RequireSignature `
+  -CertificateThumbprint '<thumbprint>'   # signs, verifies, then writes SHA256SUMS.txt
 powershell -ExecutionPolicy Bypass -File scripts\verify-install.ps1 -Uninstall
 ```
 

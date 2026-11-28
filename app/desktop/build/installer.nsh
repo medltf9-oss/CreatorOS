@@ -13,6 +13,9 @@
 ; electron-builder runs the customInstall macro after it has created $INSTDIR and its own shortcuts.
 
 !macro customInstall
+  ; Per-user installs inherit the profile ACL (owner, SYSTEM and Administrators full control).
+  ; Do not add a deny ACE against the owner: it is unenforceable against same-user malware and
+  ; breaks repair/uninstall. The runtime instead verifies every shipped backend file before launch.
   ${If} ${FileExists} "$INSTDIR\resources\icon.ico"
     CreateShortCut "$DESKTOP\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\resources\icon.ico" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"
     CreateShortCut "$SMPROGRAMS\${SHORTCUT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\resources\icon.ico" 0 SW_SHOWNORMAL "" "${APP_DESCRIPTION}"

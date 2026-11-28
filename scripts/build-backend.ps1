@@ -211,6 +211,8 @@ Write-Host "    pruned $removed development-only entries"
 Write-Step 'pruning packages outside the runtime lock'
 & $venvPython (Join-Path $scriptDir 'payload_prune.py') --payload $OutputRoot --lock (Join-Path $backend 'requirements-runtime.lock')
 if ($LASTEXITCODE -ne 0) { throw 'payload does not match the runtime lock after pruning' }
+& $venvPython -B (Join-Path $scriptDir 'backend_lock.py') --verify-payload $OutputRoot
+if ($LASTEXITCODE -ne 0) { throw 'pruned payload does not match the committed Python RECORD hashes' }
 
 Write-Step 'copying the creatoros package'
 Copy-Item (Join-Path $backend 'src\creatoros') -Destination $bundleSite -Recurse -Force

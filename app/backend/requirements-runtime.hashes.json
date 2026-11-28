@@ -1,0 +1,134 @@
+{
+  "distributions": {
+    "alembic": {
+      "record_sha256": "9d7eef4eb58896b06660ad0b3eaff64d6d67faaaf9015ca5c6783a8bad5c31eb",
+      "version": "1.20.1"
+    },
+    "annotated-doc": {
+      "record_sha256": "8549ca71464330c4afe4be5c1fef204d87540873df18fed78a4411e473937a7d",
+      "version": "0.0.7"
+    },
+    "annotated-types": {
+      "record_sha256": "906944aac6c7f85a4ebedde03e8fc1fcc2e4b99ec400b60bc088c9ae321d2c82",
+      "version": "0.8.0"
+    },
+    "anyio": {
+      "record_sha256": "c5aae824ef00d7708e3cac5bdb8c4e378e6c92a9fb9d918c40f2bdb5de13c71f",
+      "version": "4.16.0"
+    },
+    "certifi": {
+      "record_sha256": "f3db27947b2da2ecd5d9336da0b468dca0f32efa436606afbce420fb736c91ad",
+      "version": "2026.11.20"
+    },
+    "click": {
+      "record_sha256": "89049fea3f534646f0f232cbd9e188f7e96e937cf80ec5b9fb420cbe04bd1725",
+      "version": "8.5.1"
+    },
+    "fastapi": {
+      "record_sha256": "48c5bcb1cc056eebd50d82825f81d796469587421404da7b1bacb3fc6e98d1d9",
+      "version": "0.165.0"
+    },
+    "h11": {
+      "record_sha256": "ac020206998e31ee6a749a207c7746245805e64814bb88642302a572f557fb24",
+      "version": "0.16.0"
+    },
+    "httpcore": {
+      "record_sha256": "b2dabdfa67b814f4441d3ff8ccb37ffb2f6262970d605b49115641e382c9745f",
+      "version": "1.0.9"
+    },
+    "httptools": {
+      "record_sha256": "ef957a08ec3cfef73fc02bbcb8e1945b6b2f9b2ebe063bb9890bbb6e1eb3244b",
+      "version": "0.9.0"
+    },
+    "httpx": {
+      "record_sha256": "8a02ecfdb806f08486ee85545b1af29a56eb878793c6d13e124b20bfb9afc0f0",
+      "version": "0.28.1"
+    },
+    "idna": {
+      "record_sha256": "ec2d00754686a78bb9f328e883a0a3cd912dd17427859773a514233260c5b56d",
+      "version": "3.20"
+    },
+    "jinja2": {
+      "record_sha256": "da15deb8d05491bab5298a2eefddb92f0672127b29eb017f771010798716639f",
+      "version": "3.1.6"
+    },
+    "mako": {
+      "record_sha256": "31477e54f1625d52570acb17a3b49720f4b06a0f5b313edbebb59c3f1e26bdc2",
+      "version": "1.4.3"
+    },
+    "markupsafe": {
+      "record_sha256": "4fb848896dddbef0cb0421320e55ab2855fabfe2dc7d9667d3ecea106620e031",
+      "version": "3.0.4"
+    },
+    "opentelemetry-api": {
+      "record_sha256": "ad1088f4df94547d29b7d432f2abf721d37f3a30c9cc42407a4f4a8d6e82344a",
+      "version": "1.45.2"
+    },
+    "psutil": {
+      "record_sha256": "55fd2f55e72c18fd0017a0a033af4661d0227e339c5d772a40a29375e6f740d7",
+      "version": "7.2.2"
+    },
+    "pydantic": {
+      "record_sha256": "6b5badcdf04f7ce440a71b162f6438fa342474b411f50dce01d89815a34a8766",
+      "version": "2.14.4"
+    },
+    "pydantic-core": {
+      "record_sha256": "fab1f7b74bb87b83181a5f35bf2c9bd2da2e6f2b57c485562808741b26422891",
+      "version": "2.50.5"
+    },
+    "pydantic-settings": {
+      "record_sha256": "c675ef25f3c8b30b8e4388844c779a8ef2ec2b410ce160e03afd2f0f99fb4892",
+      "version": "2.16.3"
+    },
+    "python-dotenv": {
+      "record_sha256": "90905d75f746a82ff5b66d79d986fca149905dbcd554e56756e20f154bb4dff4",
+      "version": "1.2.4"
+    },
+    "python-multipart": {
+      "record_sha256": "38651a9806be512b159af66ee73082d52a527bfe3993fb7bbe045c885190447b",
+      "version": "0.0.34"
+    },
+    "pyyaml": {
+      "record_sha256": "e49eab408371b6edd3a87835166d5a8d75c990994cfa6b7e6d11e0730cde38e7",
+      "version": "6.0.4"
+    },
+    "sqlalchemy": {
+      "record_sha256": "3c5075a2d1dac0258453021c5b8cba50a3ed0f10c062531a8bf36f3656628a17",
+      "version": "2.1.9"
+    },
+    "starlette": {
+      "record_sha256": "9aeee440b82c4239bbfa9387594f8f1fe7eb49725d28d63aa625fe10066281df",
+      "version": "1.10.0"
+    },
+    "structlog": {
+      "record_sha256": "031123a50aaa6a975537d5b48d5f62db998d34b27bf485549d0ef8e01530b5ad",
+      "version": "26.1.0"
+    },
+    "typing-extensions": {
+      "record_sha256": "78f74ed46a377d6e1debed78b3e994ff9cfe02a529d393d7c8ab80989bd25079",
+      "version": "4.16.0"
+    },
+    "typing-inspection": {
+      "record_sha256": "fa15b5e00c35398f5d24ee80271f949af969570008abe6e8d316ae2d2563fdbe",
+      "version": "0.4.5"
+    },
+    "tzdata": {
+      "record_sha256": "73e28ec650cb37a099ef442207911a089349acfb5d3b5ae29412f624e06a54cf",
+      "version": "2026.6"
+    },
+    "uvicorn": {
+      "record_sha256": "a80dd14b1d2892cc333a71955985b226b5a9534097a6a10108c6efb1348219ff",
+      "version": "0.54.0"
+    },
+    "watchfiles": {
+      "record_sha256": "ec6a47ddecd6b4859da2857542c5bd3a96144d3d2900764d5367232ba1a25019",
+      "version": "1.3.0"
+    },
+    "websockets": {
+      "record_sha256": "860de24929ca1aada09e695bdbaa8bf32e785fe0f58c7b2f689579713af6c26c",
+      "version": "17.4"
+    }
+  },
+  "python": "3.12",
+  "schema": "creatoros.python-runtime-hashes.v1"
+}

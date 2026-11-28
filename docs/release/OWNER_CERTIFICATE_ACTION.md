@@ -3,7 +3,8 @@
 **Status:** BLOCKED — owner-only purchase and identity validation
 **Prepared:** 2026-11-25
 **Applies to:** the Windows x64 installer and every CreatorOS-owned executable in it
-**Detail:** `docs/release/CERTIFICATE_PROCUREMENT.md`
+**Detail:** `docs/release/CERTIFICATE_PROCUREMENT.md` and the fill-in package
+`docs/release/PUBLISHER_IDENTITY_PACKAGE.md`
 **Proof command:** `powershell -ExecutionPolicy Bypass -File scripts\sign-release.ps1 -Check`
 
 This is the one action that cannot be delegated, automated or simulated. Everything else in the
@@ -74,7 +75,7 @@ and timestamps with RFC 3161.
 | 6 | Hardware or HSM key protection? | SSL.com: YubiKey FIPS or cloud HSM/eSigner. Certum: card + reader, or SimplySign cloud |
 | 7 | Can the key be exported? | No, by policy. Default and requirement: non-exportable |
 | 8 | Token delivery to Algeria | SSL.com: international shipping quoted at checkout. Certum: €38.00 net to Algeria; customs/duty extra |
-| 9 | RFC 3161 timestamp support | Yes; the CA’s documentation recommends a TSA URL (default: `http://timestamp.digicert.com`) |
+| 9 | RFC 3161 timestamp support | Yes; default `https://timestamp.digicert.com` through the loopback relay (this SDK's `signtool /tr` rejects HTTPS URLs; token verification is `/tw`). No insecure HTTP fallback. |
 | 10 | Total cost and renewal | See the table above; renewal is the certificate price, a new token is not normally required |
 | 11 | Validity | Maximum 460 days for certificates issued on or after 2026-03-01 |
 | 12 | Open-source/commercial use | SSL.com IV permits signing the project’s binaries. Certum Open Source restricts use to non-commercial open source |
@@ -109,10 +110,12 @@ and timestamps with RFC 3161.
 
 ## 6. What the agent already did in parallel
 
-- `scripts\sign-release.ps1`: thumbprint signing, `/tr` + `/td SHA256` RFC 3161 timestamping,
-  `signtool verify /pa /all`, and a fail-closed `-Check` path.
-- `scripts\build-release.ps1 -RequireSignature`: refuses to produce a release installer without a
-  verified signature and timestamp.
+- `scripts\sign-release.ps1`: thumbprint signing, `/tr` + `/td SHA256` RFC 3161 timestamping against
+  HTTPS DigiCert through a loopback relay (no insecure fallback), `signtool verify /pa /tw` timestamp
+  verification, and a fail-closed `-Check` path.
+- `scripts\build-release.ps1 -RequireSignature`: refuses to start a release build without a credential,
+  passes the thumbprint to electron-builder so the embedded uninstaller is signed, then verifies the
+  installer and app shell signature + timestamp.
 - `scripts\release-gate.ps1`: certificate, Authenticode, timestamp, publisher and clean-machine gates
   that fail closed when evidence is missing.
 - `docs/release/DEPENDENCY_MANIFEST.md` and the prerequisites manifest: every third-party byte is
@@ -124,11 +127,11 @@ and timestamps with RFC 3161.
 
 - The certificate is present in the Windows certificate store with its private key and Code Signing
   EKU; `sign-release.ps1 -Check` passes on the exact release commit.
-- The installer and every CreatorOS-owned PE file in it have a valid Authenticode signature
-  (`signtool verify /pa /all`), a verified RFC 3161 timestamp, and a subject matching the approved
-  publisher.
-- `docs/evidence/install-results.json` records that verification, with the artifact SHA-256, on the
-  final signed build.
+- The installer, the installed app shell and the NSIS-generated uninstaller have a valid Authenticode
+  signature (`signtool verify /pa /tw`), a verified RFC 3161 timestamp, and a subject matching the
+  approved publisher. Vendor binaries keep their vendor signature; they are not re-signed.
+- `scripts/verify-install.ps1 -RequireSignature -Uninstall` and `scripts/audit-signing-targets.ps1`
+  record that verification against the artifact SHA-256 on the final signed build.
 - A clean Windows 11 machine with Smart App Control **enforced** installs that exact signed artifact
   and records the result (separate owner action: `V1_RELEASE_BLOCKERS.md` §1).
 
