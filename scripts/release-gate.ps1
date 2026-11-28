@@ -119,6 +119,27 @@ function Test-KnownGitleaksConfigHit {
     return ($fixtureHashes -contains $lineHash)
 }
 
+function Test-KnownReviewEvidenceHit {
+    param([string]$Hit)
+    if ($Hit -notlike 'docs/release/evidence/A08-independent-review-d7b0ca5.md line *') { return $false }
+    $lineNumber = 0
+    if (-not [int]::TryParse(($Hit -replace '^docs/release/evidence/A08-independent-review-d7b0ca5\.md line ', ''), [ref]$lineNumber)) { return $false }
+    $path = Join-Path $repo 'docs/release/evidence/A08-independent-review-d7b0ca5.md'
+    if (-not (Test-Path -LiteralPath $path)) { return $false }
+    $lines = @(Get-Content -LiteralPath $path)
+    if ($lineNumber -lt 1 -or $lineNumber -gt $lines.Count) { return $false }
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $lineHash = [System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes(([string]$lines[$lineNumber - 1]).Trim()))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+    return @(
+        '120300bd0c7d00453e532dcda41e5ecff4f04be47f19e1056cccb0396a87a03c',
+        'c3455df99dae5e8c336d540d8645c101edc91f886956ec82cd17437a731567c2'
+    ) -contains $lineHash
+}
+
 function Get-SbomPython {
     $venv = Join-Path $repo 'app\backend\.venv\Scripts\python.exe'
     if (Test-Path -LiteralPath $venv) { return $venv }
@@ -299,7 +320,7 @@ Add-Gate 'security.tracked-secrets' ($secretHits.Count -eq 0) $(if ($secretHits.
 # that scope gap. The only allowed hit is the fake-token fixture in the backend test suite; its
 # values are fixed placeholders, not live credentials.
 $broadSecretHits = @(Get-TrackedTextMatch 'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.\.))[^"'']{8,}["'']' -IncludeDocsAndTests |
-    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' -and $_ -notlike 'docs/release/evidence/A08-independent-review-* line *' -and -not (Test-KnownGitleaksConfigHit $_) } | Select-Object -Unique)
+    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' -and -not (Test-KnownReviewEvidenceHit $_) -and -not (Test-KnownGitleaksConfigHit $_) } | Select-Object -Unique)
 Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($broadSecretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked docs, tests, extensionless or key/certificate files (known fake-token fixture excepted; history scan is separate)' } else { 'review: ' + ($broadSecretHits -join ', ') })
 
 # A PEM allowlist entry for the generic RSA header would suppress real legacy RSA private keys,
@@ -307,7 +328,7 @@ Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($
 # backend test builds the fixture at runtime instead of committing the literal header.
 $gitleaksConfigPath = Join-Path $repo '.gitleaks.toml'
 $gitleaksConfig = if (Test-Path -LiteralPath $gitleaksConfigPath) { Get-Content -LiteralPath $gitleaksConfigPath -Raw } else { '' }
-$rsaHeaderPattern = '(?i)RSA.{0,12}PRIVATE.{0,12}KEY'
+$rsaHeaderPattern = '(?i)PRIVATE.{0,20}KEY'
 $rsaAllowlisted = $gitleaksConfig -match $rsaHeaderPattern
 Add-Gate 'security.secret-scan-rsa' (-not $rsaAllowlisted) $(if ($rsaAllowlisted) { 'gitleaks allowlist mentions the generic RSA private-key header (literal or regex)' } else { 'generic RSA private-key header is not allowlisted, literally or as a regex' })
 
