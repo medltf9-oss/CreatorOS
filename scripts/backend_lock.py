@@ -191,10 +191,6 @@ def content_sha256(dist: importlib.metadata.Distribution) -> str:
     return digest.hexdigest()
 
 
-def record_sha256(dist: importlib.metadata.Distribution) -> str:
-    return sha256_file(record_file(dist))
-
-
 def hash_manifest(versions: dict[str, str], distributions: dict) -> dict:
     entries = {}
     for name, version in sorted(versions.items()):

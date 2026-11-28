@@ -150,12 +150,12 @@ if (-not (Test-Path -LiteralPath $hashesPath)) {
     $failures.Add('missing app/backend/requirements-runtime.hashes.json')
 } else {
     $hashes = Get-Content -LiteralPath $hashesPath -Raw | ConvertFrom-Json
-    if ($hashes.schema -ne 'creatoros.python-runtime-hashes.v1') { $failures.Add('runtime hash manifest schema is not v1') }
+    if ($hashes.schema -ne 'creatoros.python-runtime-hashes.v2') { $failures.Add('runtime hash manifest schema is not v2') }
     $count = @($hashes.distributions.PSObject.Properties).Count
     if ($count -ne 32) { $failures.Add("runtime hash manifest expected 32 distributions, found $count") }
     foreach ($property in $hashes.distributions.PSObject.Properties) {
-        if ([string]$property.Value.record_sha256 -notmatch '^[0-9a-f]{64}$') {
-            $failures.Add("runtime hash manifest has no valid RECORD hash for $($property.Name)")
+        if ([string]$property.Value.content_sha256 -notmatch '^[0-9a-f]{64}$') {
+            $failures.Add("runtime hash manifest has no valid content hash for $($property.Name)")
         }
     }
 }
