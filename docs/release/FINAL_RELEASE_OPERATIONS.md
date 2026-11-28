@@ -12,11 +12,11 @@ sign or publish anything.
 
 | Area | State | Evidence |
 | --- | --- | --- |
-| Accepted Wave 1-5 work | Preserved | PR #7 draft, branch `release/v1.0.0-readiness`, HEAD `8849c34` |
+| Accepted Wave 1-5 work | Preserved | PR #7 merged as `ca01305`; Wave 6 work is draft PR #8 |
 | Accepted 0.8.0 installer | Built, unsigned | 139,882,940 bytes, SHA-256 `a45ffb1e...d7352` |
 | Application test suite | Passing on the Wave 6 working tree | 1,926 passed, 9 skipped, 0 failed (backend 1,693 / 9 skipped; desktop 233). Re-run at the exact signed commit |
 | Release gate on unsigned baseline | **Fails, as expected** | The current audit artifact run returned 25 passed / 10 failed: no certificate, no signature/timestamp/publisher, non-release-ready PE inventory, stale accepted SBOM/provenance, and `release.bypass`; runtime-hardening, payload, interpreter and 68-PE checks passed |
-| CI at accepted code | Passing | run `45995301334` at `386d322` |
+| CI at Wave 6 remediation | Passing | run `46175479978` at `dfebaee`: backend, desktop and release-security policy SUCCESS; optional attestation job skipped |
 | Signing-target audit | Complete, installer-inclusive | 68 PE, 44 Valid, 24 NotSigned, 3 first-party required failures, 0 vendor-policy failures; `docs/release/evidence/A08-68-pe-inventory-0.8.0.json` |
 | Independent A08 report | **Delivered, NOT APPROVED** | `docs/release/evidence/A08-final-security-review-8849c34.md`; 13 findings; 24 of 68 PE targets unsigned in its broader installer-inclusive count |
 | A08 remediation | **Implemented in working tree, not independently re-reviewed** | afterPack fuses/app signing, ASAR integrity, runtime backend tree digest, complete 68-PE policy, Python `RECORD` hash pin, exact provenance/publisher checks, store/token-only signing, HTTPS TSA relay, bypass gate; see `A08_FINDINGS_DISPOSITION.md` |
@@ -144,7 +144,7 @@ Complete in this order. Each row is a hard prerequisite; none can be delegated t
 | O5 | Run `scripts\sign-release.ps1 -Check` on the build host; send the thumbprint, exact subject, issuer, serial, validity and public `.cer` to the release owner | Passing `-Check` output; public certificate only |
 | O6 | Approve the external-component route in writing: FFmpeg present-only (no redistribution) and Ollama official-download, or direct a different route | Signed decision or issue comment; update `EXTERNAL_COMPONENTS_FINAL.md` status |
 | O7 | Provide a clean Windows 11 x64 machine/VM with Smart App Control **enforced** (`VerifiedAndReputablePolicyState=1`), Defender on, no exclusions, no developer tools or prior CreatorOS | `before.json` with `sac.state=1`, `windows.clean_install=true`, empty exclusions |
-| O8 | Authorise the 0.8.0 -> 1.0.0 version bump and the final release commit; merge PR #7 or open the final release PR as the owner decides | Version in three files; green CI at the final commit |
+| O8 | Authorise the 0.8.0 -> 1.0.0 version bump and the final release commit; PR #7 is already merged, so use draft PR #8 or open the final release PR as the owner decides | Version in three files; green CI at the final commit |
 | O9 | Build the signed release with the token and `-RequireSignature`; confirm the embedded app/uninstaller verifier and 68-PE audit pass; do not publish yet | `release-provenance.json`, `release-evidence-1.0.0.json`, `A08-68-pe-inventory-1.0.0.json`, all post-build checks exit 0 |
 | O10 | Run `FINAL_ACCEPTANCE_RUNBOOK.md` on the clean SAC machine against the exact installer hash; assemble `docs/evidence/v1.0.0-clean-sac.json` | Evidence package with matching SHA-256, screenshots, before/after captures, signature audit |
 | O11 | Commission an independent re-review of the exact final commit/artifact against A08-01..A08-13; resolve or accept every finding in writing (the original A08 report already exists and is **NOT APPROVED**) | Re-review report, finding disposition, owner sign-off |
@@ -203,7 +203,7 @@ fails acceptance does not get a second chance under the same hash.
   security sign-off, or legal redistribution approval.
 - No claim that the A08 working-tree changes are independently verified. The report's NOT APPROVED verdict
   stands until a re-review tests the final commit and CA-signed artifact.
-- No change to PR #7's accepted head. Operations work is kept separate for owner review.
+- PR #7's accepted head is merged and unchanged. Wave 6 work is kept separate in draft PR #8 for owner review.
 
 ## 10. Bottom line
 

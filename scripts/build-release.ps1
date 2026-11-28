@@ -111,6 +111,25 @@ if ($backendVersion -ne $desktopVersion -or $settingsVersion -ne $desktopVersion
     throw "version mismatch: desktop=$desktopVersion backend/pyproject=$backendVersion backend/settings=$settingsVersion"
 }
 
+# The electron npm package is an exact-pinned downloader; since Electron 45 it has no postinstall
+# script, so a clean pnpm install leaves node_modules/electron/dist absent. Materialise the pinned
+# runtime explicitly, then verify its bytes against the committed manifest. The download is not
+# trusted by itself: the hash gate below is what makes the bytes acceptable.
+$electronDir = Join-Path $desktop 'node_modules\electron'
+$electronExe = Join-Path $electronDir 'dist\electron.exe'
+if (-not (Test-Path -LiteralPath $electronExe)) {
+    $electronInstall = Join-Path $electronDir 'install.js'
+    if (-not (Test-Path -LiteralPath $electronInstall)) {
+        throw 'the Electron npm package is missing; run pnpm install --frozen-lockfile in app\desktop first'
+    }
+    Write-Step 'electron: materializing the pinned 45.4.1 runtime'
+    Push-Location $desktop
+    try {
+        & node $electronInstall
+        if ($LASTEXITCODE -ne 0) { throw 'the Electron runtime download/install failed' }
+    } finally { Pop-Location }
+}
+
 # The Electron runtime is a large, unsigned native dependency. Refuse to package it unless the
 # exact npm distribution matches the committed hash manifest and electron-builder uses that copy.
 Write-Step 'verify: pinned Electron runtime'

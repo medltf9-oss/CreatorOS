@@ -10,18 +10,20 @@ by this document.
 | --- | --- |
 | Accepted application code HEAD | `386d3220e28fdd56502f079e0e80d9a91657ac67` |
 | Installer build commit (0.8.0) | `35924e536590c1aa61cab6f0bf2d418363f7f3c1` |
-| Current docs HEAD / PR #7 | `8849c3432867d7457bada5c6e1da9c13a97c1e95` |
-| Branch / PR | `release/v1.0.0-readiness`, PR #7 draft, base `main` |
+| Accepted docs HEAD / PR #7 | `8849c3432867d7457bada5c6e1da9c13a97c1e95` (PR #7 merged as `ca01305`) |
+| Wave 6 remediation HEAD / PR #8 | `dfebaee04c3160c44a39deaa1c9bc34b0d275eb8` |
+| Branch / PR | `release/v1.0.0-readiness`, draft PR #8, base `main` |
 | Desktop version | `0.8.0` in `app/desktop/package.json`, backend and settings |
 | 0.8.0 installer | `CreatorOS-Setup-0.8.0.exe`, 139,882,940 bytes, SHA-256 `a45ffb1e4e499a9c1ae055232774d339e8fe109f52717cf5b42befa7c66d7352`, unsigned |
 | 0.8.0 payload | 2,645 files, 62,520,376 bytes, tree `0475d2b19897da44df336280b86ef4f44637ec0a8d1a282253d6fcc49d549941` |
 | 0.8.0 runtime manifest | SHA-256 `e6b25a84725b2bf3375131fc36f5b4757aa64430c35251da8e95f50ef2ff7b0d` |
 | CI at accepted code | run `45995301334` at `386d322`, success |
+| CI at Wave 6 remediation | run `46175479978` at `dfebaee`, success (backend, desktop, policy; attestation skipped) |
 
-The 0.8.0 installer was built at `35924e5`; the later commits are documentation and test acceptance and
-do not change the shipped code. The final 1.0.0 commit will be a **new** commit after the owner
-authorises the version bump and the certificate is present. It must be built from that commit, not
-from a working tree that has uncommitted changes.
+The accepted 0.8.0 installer was built at `35924e5` and predates the Wave 6 security changes; it is
+preserved as the accepted baseline, not as a remediated release candidate. The final 1.0.0 commit will
+be a **new** commit after the owner authorises the version bump and the certificate is present. It must
+be built from that commit, not from a working tree that has uncommitted changes.
 
 ## 2. Build host
 
@@ -137,7 +139,7 @@ separately CreatorOS-signed.
 | --- | --- | --- |
 | Source commit/tree | `git rev-parse HEAD` / `HEAD^{tree}`, clean tree (no modified or untracked non-ignored files) | `release-provenance.json`, `release-evidence-1.0.0.json` |
 | Python/npm dependency sets | lockfiles, `pyproject.toml`, `app/desktop/pnpm-lock.yaml` | source/artifact SBOMs |
-| Electron runtime | exact `electron` 45.4.1, `electron-runtime.hashes.json` SHA-256/size, `electronDist` path | `verify-electron-runtime.ps1` output; source SBOM |
+| Electron runtime | exact `electron` 45.4.1, `electron-runtime.hashes.json` SHA-256/size, `electronDist` path; the package is a downloader with no postinstall, so `build-release.ps1` materialises it before verification | `verify-electron-runtime.ps1` output; source SBOM |
 | Backend payload | 2,645-file tree hash and file count | `runtime-inventory.json`, artifact SBOM property |
 | Runtime manifest | committed `app/backend/runtime-manifest.json` SHA-256 | provenance + collector check |
 | Installer bytes | SHA-256 and size | `SHA256SUMS.txt`, provenance, collector, audit |
