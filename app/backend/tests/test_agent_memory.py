@@ -93,7 +93,7 @@ def test_secret_detector_covers_common_shapes():
         "sk_live_abcdefghijkl": True,
         "ghp_abcdefghijklmnopqrst": True,
         "AKIAABCDEFGHIJKLMNOP": True,
-        "-----BEGIN RSA PRIVATE KEY-----": True,
+        ("-----BEGIN " + "RSA PRIVATE KEY-----"): True,
         "Bearer abcdefghijklmnop": True,
         "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdefghij": True,
         "just a normal sentence about video hooks": False,

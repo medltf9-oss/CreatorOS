@@ -246,15 +246,28 @@ Add-Gate 'git.head' ($head -match '^[0-9a-f]{40}$') "HEAD is $head"
 $privateKeyHits = Get-TrackedTextMatch 'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY'
 $tokenHits = Get-TrackedTextMatch 'ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}'
 $passwordHits = Get-TrackedTextMatch 'CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.\.))[^"'']{8,}["'']'
-$secretHits = @($privateKeyHits + $tokenHits + $passwordHits | Select-Object -Unique)
-Add-Gate 'security.tracked-secrets' ($secretHits.Count -eq 0) $(if ($secretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked source/config files (docs and test fixtures excluded)' } else { 'review: ' + ($secretHits -join ', ') })
+# .gitleaks.toml intentionally contains exact fake fixtures used to keep the scanner precise.
+# It is validated separately below (no PEM header allowlist), so exclude only that config file's
+# known fixture hits from the generic text scan; a real credential in any other file still fails.
+$secretHits = @($privateKeyHits + $tokenHits + $passwordHits |
+    Where-Object { $_ -notlike '.gitleaks.toml line *' } | Select-Object -Unique)
+Add-Gate 'security.tracked-secrets' ($secretHits.Count -eq 0) $(if ($secretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked source/config files (docs, test fixtures and the scanner config fixtures excluded)' } else { 'review: ' + ($secretHits -join ', ') })
 
 # The first pass deliberately skipped docs/tests and extensionless files. This second pass closes
 # that scope gap. The only allowed hit is the fake-token fixture in the backend test suite; its
 # values are fixed placeholders, not live credentials.
 $broadSecretHits = @(Get-TrackedTextMatch 'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.\.))[^"'']{8,}["'']' -IncludeDocsAndTests |
-    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' } | Select-Object -Unique)
+    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' -and $_ -notlike '.gitleaks.toml line *' } | Select-Object -Unique)
 Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($broadSecretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked docs, tests, extensionless or key/certificate files (known fake-token fixture excepted; history scan is separate)' } else { 'review: ' + ($broadSecretHits -join ', ') })
+
+# A PEM allowlist entry for the generic RSA header would suppress real legacy RSA private keys,
+# because gitleaks allowlist regexes match substrings of findings. Keep the header scannable; the
+# backend test builds the fixture at runtime instead of committing the literal header.
+$gitleaksConfigPath = Join-Path $repo '.gitleaks.toml'
+$gitleaksConfig = if (Test-Path -LiteralPath $gitleaksConfigPath) { Get-Content -LiteralPath $gitleaksConfigPath -Raw } else { '' }
+$rsaHeader = 'BEGIN ' + 'RSA PRIVATE KEY'
+$rsaAllowlisted = $gitleaksConfig.Contains($rsaHeader)
+Add-Gate 'security.secret-scan-rsa' (-not $rsaAllowlisted) $(if ($rsaAllowlisted) { 'gitleaks allowlist suppresses the generic RSA private-key header' } else { 'generic RSA private-key header is not allowlisted' })
 
 $trackedSecretFiles = @(& git -C $repo ls-files | Where-Object {
     $name = [System.IO.Path]::GetFileName($_)
@@ -507,33 +520,79 @@ if ($Stage -ne 'Source') {
         if ($manifestLines.Count -eq 0) { $manifestProblems += 'no digest lines in SHA256SUMS.txt' }
         Add-Gate 'artifact.manifest-scope' ($manifestProblems.Count -eq 0) $(if ($manifestProblems.Count -eq 0) { "$($manifestLines.Count) manifest entr$(if ($manifestLines.Count -eq 1) { 'y' } else { 'ies' }) verified" } else { $manifestProblems -join '; ' })
 
-        # The installer signature does not cover the NSIS payload. This report is produced by
-        # audit-installer-pes.ps1 during build-release.ps1 and must describe these exact bytes.
-        # The build writes the exact-artifact inventory beside the installer (releases/ is ignored), so
-        # a new build can never overwrite the committed 0.8.0 baseline. Fall back to the committed
-        # baseline only for the historical audit path.
-        $peInventoryPath = Join-Path $repo "releases\$ReleaseVersion\A08-68-pe-inventory-$ReleaseVersion.json"
-        if (-not (Test-Path -LiteralPath $peInventoryPath)) {
-            $peInventoryPath = Join-Path $repo "docs\release\evidence\A08-68-pe-inventory-$ReleaseVersion.json"
-        }
+        # The installer signature does not cover the NSIS payload. Never trust a pre-existing JSON
+        # report: it is a self-asserted claim and could be forged to skip the embedded app/uninstaller
+        # checks. Re-run the extractor and signature audit against these exact installer bytes, then
+        # reconcile every file record before accepting the gate.
+        $peAuditScript = Join-Path $repo 'scripts\audit-installer-pes.ps1'
+        $peInventoryPath = Join-Path $releaseDir 'A08-68-pe-inventory-gate.json'
         $peOk = $false
-        $peDetail = "missing PE inventory: $peInventoryPath"
-        if (Test-Path -LiteralPath $peInventoryPath) {
+        $peDetail = "PE audit cannot run: $peAuditScript is missing"
+        if (Test-Path -LiteralPath $peAuditScript) {
+            Remove-Item -LiteralPath $peInventoryPath -Force -ErrorAction SilentlyContinue
+            $peAuditExit = 1
             try {
-                $pe = Get-Content -LiteralPath $peInventoryPath -Raw | ConvertFrom-Json
-                $peProblems = @()
-                if ([string]$pe.schema -ne 'creatoros.a08.pe-inventory.v1') { $peProblems += "schema=$($pe.schema)" }
-                if ([int]$pe.pe_count -ne 68) { $peProblems += "pe_count=$($pe.pe_count)" }
-                if ([string]$pe.installer -ne "CreatorOS-Setup-$ReleaseVersion.exe") { $peProblems += "installer=$($pe.installer)" }
-                if (-not [bool]$pe.release_ready) { $peProblems += 'inventory was not produced in RequireReleaseReady mode' }
-                if ([string]$pe.installer_sha256 -ne $hash) { $peProblems += 'installer_sha256 does not match the artifact' }
-                if ([int]$pe.first_party_count -ne 3) { $peProblems += "first_party_count=$($pe.first_party_count)" }
-                if ($ExpectedPublisher -and [string]$pe.expected_publisher -cne $ExpectedPublisher) { $peProblems += 'expected_publisher does not match the release gate' }
-                if (@($pe.failures).Count -gt 0) { $peProblems += "$(@($pe.failures).Count) policy failure(s)" }
-                $peOk = ($peProblems.Count -eq 0)
-                $peDetail = if ($peOk) { "68 PE files; $($pe.signed_count) vendor-signed; $($pe.unsigned_count) unsigned; first-party $($pe.first_party_count)" } else { $peProblems -join '; ' }
+                & powershell -NoProfile -ExecutionPolicy Bypass -File $peAuditScript `
+                    -Installer $artifactPath -ExpectedPublisher $ExpectedPublisher `
+                    -RequireReleaseReady -OutputJson $peInventoryPath
+                $peAuditExit = $LASTEXITCODE
             } catch {
-                $peDetail = "PE inventory cannot be read: $($_.Exception.Message)"
+                $peDetail = "PE audit threw: $($_.Exception.Message)"
+            }
+            if ($peAuditExit -ne 0) {
+                $peDetail = "PE audit failed closed (exit $peAuditExit); no inventory is trusted"
+            } elseif (-not (Test-Path -LiteralPath $peInventoryPath)) {
+                $peDetail = 'PE audit reported success but wrote no inventory'
+            } else {
+                try {
+                    $pe = Get-Content -LiteralPath $peInventoryPath -Raw | ConvertFrom-Json
+                    $peProblems = @()
+                    if ([string]$pe.schema -ne 'creatoros.a08.pe-inventory.v1') { $peProblems += "schema=$($pe.schema)" }
+                    if ([int]$pe.pe_count -ne 68) { $peProblems += "pe_count=$($pe.pe_count)" }
+                    if ([string]$pe.installer -ne "CreatorOS-Setup-$ReleaseVersion.exe") { $peProblems += "installer=$($pe.installer)" }
+                    if (-not [bool]$pe.release_ready) { $peProblems += 'inventory was not produced in RequireReleaseReady mode' }
+                    if ([string]$pe.installer_sha256 -ne $hash) { $peProblems += 'installer_sha256 does not match the artifact' }
+                    if ([int]$pe.first_party_count -ne 3) { $peProblems += "first_party_count=$($pe.first_party_count)" }
+                    if ($ExpectedPublisher -and [string]$pe.expected_publisher -cne $ExpectedPublisher) { $peProblems += 'expected_publisher does not match the release gate' }
+                    if (@($pe.failures).Count -gt 0) { $peProblems += "$(@($pe.failures).Count) policy failure(s)" }
+
+                    $peFiles = @($pe.files)
+                    if ($peFiles.Count -ne 68) { $peProblems += "files=$($peFiles.Count)" }
+                    $pePaths = @{}
+                    $peFilesByPath = @{}
+                    $policyCounts = @{}
+                    foreach ($file in $peFiles) {
+                        $filePath = [string]$file.path
+                        if (-not $filePath) { $peProblems += 'file with empty path'; continue }
+                        if ($pePaths.ContainsKey($filePath)) { $peProblems += "duplicate file path: $filePath" }
+                        $pePaths[$filePath] = $true
+                        $peFilesByPath[$filePath] = $file
+                        $policy = [string]$file.policy
+                        if (-not $policy) { $peProblems += "missing policy: $filePath" }
+                        else { $policyCounts[$policy] = 1 + [int]$policyCounts[$policy] }
+                        if ([string]$file.sha256 -notmatch '^[0-9a-f]{64}$') { $peProblems += "bad sha256: $filePath" }
+                        if ([int64]$file.size -le 0) { $peProblems += "bad size: $filePath" }
+                        if (@($file.problems).Count -gt 0) { $peProblems += "file problems: $filePath" }
+                    }
+                    if ([int]$pe.signed_count + [int]$pe.unsigned_count -ne 68) { $peProblems += 'signed+unsigned count is not 68' }
+                    if ([int]$policyCounts['vendor-signed'] -ne 44) { $peProblems += "vendor-signed=$($policyCounts['vendor-signed'])" }
+                    if ([int]$policyCounts['allowed-unsigned-vendor'] -ne 21) { $peProblems += "allowed-unsigned-vendor=$($policyCounts['allowed-unsigned-vendor'])" }
+                    if ([int]$policyCounts['first-party-unsigned'] -ne 0) { $peProblems += "first-party-unsigned=$($policyCounts['first-party-unsigned'])" }
+                    foreach ($required in @('installer', 'app/CreatorOS.exe', '$R0/Uninstall CreatorOS.exe')) {
+                        if (-not $peFilesByPath.ContainsKey($required)) {
+                            $peProblems += "missing first-party PE: $required"
+                            continue
+                        }
+                        $firstParty = $peFilesByPath[$required]
+                        if ([string]$firstParty.signature_status -ne 'Valid') { $peProblems += "first-party not Valid: $required ($($firstParty.signature_status))" }
+                        if (-not [bool]$firstParty.timestamp_verified) { $peProblems += "first-party timestamp not verified: $required" }
+                        if ($ExpectedPublisher -and [string]$firstParty.signer_subject -cne $ExpectedPublisher) { $peProblems += "first-party publisher mismatch: $required" }
+                    }
+                    $peOk = ($peProblems.Count -eq 0)
+                    $peDetail = if ($peOk) { "fresh audit of 68 PE files; $($pe.signed_count) vendor-signed; $($pe.unsigned_count) unsigned; first-party $($pe.first_party_count)" } else { $peProblems -join '; ' }
+                } catch {
+                    $peDetail = "fresh PE inventory cannot be reconciled: $($_.Exception.Message)"
+                }
             }
         }
         Add-Gate 'artifact.pe-inventory' $peOk $peDetail
