@@ -178,7 +178,9 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'typecheck failed' }
 
     Write-Step 'renderer: unit tests'
-    & node --test 'tests/'
+    # Match the package's test script. A bare directory argument is not discovered consistently
+    # across Node versions; the explicit glob is the supported form used by pnpm test.
+    & node --test 'tests/*.test.*'
     if ($LASTEXITCODE -ne 0) { throw 'frontend tests failed' }
 
     Write-Step 'renderer: vite build'
