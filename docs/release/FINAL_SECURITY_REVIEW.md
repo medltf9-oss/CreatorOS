@@ -2,7 +2,7 @@
 
 **Status:** **NOT APPROVED.**
 **Prepared:** 2026-11-28 by the implementing agent for independent reviewer use.
-**Code target:** `ea48fc046253bce1c8e38c861df0fd89b045304b`
+**Code target:** `1c3a3c0c1a6678e81c6d4d92f12659e08a74c7af` (reviewed security code through `7e0ee38`; `1c3a3c0` is CI secret-scan delivery only)
 **Prior independent review:** `docs/release/evidence/A08-final-security-review-8849c34.md`, verdict
 **NOT APPROVED**, audited `8849c34` before the remediation.
 **Independent technical subagent review of `d7b0ca5`:** **completed, NOT APPROVED**, with two new HIGH
@@ -17,7 +17,7 @@ still evade a substring tripwire; gitleaks CI remains the actual key detector. `
 the helper hashes to the redacted evidence copy and adds one exact historical `.gitleaksignore`
 fingerprint; the redacted evidence is committed separately at `7e0ee38`, and a clean checkout matches
 both constants. A focused independent technical review **APPROVED** that evidence-binding delta
-(commit `7e0ee38` only); the docs commit `3149be8` adds reports, not code. It does not change the
+(commit `7e0ee38` only); later docs commits add reports, not security code. It does not change the
 reviewed guard logic.
 **Independent release approval:** none. No approval is claimed.
 
@@ -87,8 +87,9 @@ file plus line SHA-256); F-01 was only partly closed because the guard still had
 tripwire, but gitleaks CI remains the actual key detector. Committed independent-review copies redact
 key-shaped PEM examples; each records its original hash, and `.gitleaksignore` pins only one historical
 unredacted commit line. A later CI-only change installs gitleaks 8.30.1 directly and verifies its
-published checksum, replacing a wrapper whose asset URL returned 404; it does not relax the scan. No
-review has approved an artifact or release.
+published checksum, replacing a wrapper whose asset URL returned 404; it does not relax the scan.
+Run `46201364954` at `1c3a3c0` passes backend, desktop, release policy and secret scan. No review has
+approved an artifact or release.
 
 ## 4. New defects found in this pass
 

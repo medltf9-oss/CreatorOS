@@ -1,6 +1,7 @@
 # Owner action package - CreatorOS v1.0.0
 
-**Status:** blocking. **Date:** 2026-11-28. **Code baseline:** `ea48fc046253bce1c8e38c861df0fd89b045304b`.
+**Status:** blocking. **Date:** 2026-11-28. **Code/test baseline:** `1c3a3c0c1a6678e81c6d4d92f12659e08a74c7af`
+(reviewed security code through `7e0ee38`; `1c3a3c0` is CI secret-scan delivery only; CI run `46201364954` PASS).
 **Verdict unless every item below is completed and independently checked: NOT READY.**
 
 This is the one consolidated list of actions that only the owner can perform. It replaces scattered

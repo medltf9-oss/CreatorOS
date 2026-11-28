@@ -3,7 +3,7 @@
 **Verdict: NOT READY.**
 
 **Date:** 2026-11-28
-**Code baseline:** `ea48fc046253bce1c8e38c861df0fd89b045304b`
+**Code/test baseline:** `1c3a3c0c1a6678e81c6d4d92f12659e08a74c7af` (reviewed security code through `7e0ee38`; CI-only delta after that)
 **Latest artifact evidence:** unsigned 0.8.0 only
 **Independent release approval:** none
 **Public v1.0.0 release:** none
@@ -45,6 +45,8 @@ because no certificate was available. The audit machine cannot produce SAC evide
 - Full-history gitleaks scan: 0 findings with exact fake-fixture allowlists.
 - CI run `46187421347` at `670ff48`: green end-to-end, unsigned build, 68-PE audit, upload and both
   GitHub provenance/SBOM attestations.
+- CI run `46201364954` at `1c3a3c0`: backend, desktop, release policy and secret scan pass; unsigned
+  build skipped on a PR. This is CI hygiene, not an artifact or release gate.
 - Runtime manifest, 32 Python distributions bound to canonical wheel content hashes, three SBOMs,
   payload tree digest and fail-closed startup checks.
 - Production signing runbook, owner action package, clean-machine procedure, provenance and

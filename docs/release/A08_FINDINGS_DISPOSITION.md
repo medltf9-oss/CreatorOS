@@ -4,7 +4,7 @@
 **Report SHA-256:** `81b325dfa14b7c581625fec58b499fa6929d916a517354af15c7beced1fe3282`
 **Audited revision:** `8849c3432867d7457bada5c6e1da9c13a97c1e95` (`release/v1.0.0-readiness`).
 **Remediation commits:** `dfebaee04c3160c44a39deaa1c9bc34b0d275eb8` (initial), `670ff48e5970be08feb2952c60f6bb4f90c57eb1`
-(product-code build), latest `ea48fc046253bce1c8e38c861df0fd89b045304b` (draft PR #8).
+(product-code build), latest `1c3a3c0c1a6678e81c6d4d92f12659e08a74c7af` (draft PR #8; CI secret-scan delivery only after `7e0ee38`).
 **Independent technical subagent review:** completed against `d7b0ca5`, verdict **NOT APPROVED**, two new HIGH
 defects (unauthenticated PE report; RSA-header secret allowlist). Both were fixed in `2df1475`; the focused
 re-review **APPROVED closing both**, conditional on the CI history scan (local full-history scan is 0).

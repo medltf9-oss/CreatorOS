@@ -10,7 +10,7 @@ and the public 0.8.0 baseline while adding the missing security controls and a t
 
 - Exact, case-sensitive publisher verification in `scripts/lib/artifact-guard.ps1`
   (`-ExpectedPublisher`), with real-signed-fixture accept and wrong-subject refusal tests (12/12).
-- Pinned `gitleaks/gitleaks-action` CI job plus `.gitleaks.toml` exact-fixture allowlist; local
+- Pinned gitleaks 8.30.1 CI install (digest-verified) plus `.gitleaks.toml` exact-fixture allowlist; local
   full-history scan reports 0 findings. The RSA-header allowlist was removed after independent review.
   The committed review copy redacts two quoted PEM headers, and `.gitleaksignore` pins only that one
   historical unredacted commit/file/rule/line.
@@ -34,6 +34,8 @@ and the public 0.8.0 baseline while adding the missing security controls and a t
 - CI at `670ff48` (code-bearing): run **`46187421347` SUCCESS**, including unsigned build and
   68-PE reconciliation; artifact SHA-256 `4641ee50...fb48`, **unsigned**.
 - CI at docs-only `949dada`: run **`46189979002` SUCCESS**.
+- CI at final code/test head `1c3a3c0`: run **`46201364954` PASS** (backend, desktop, release policy,
+  secret scan); unsigned build skipped by design.
 - 68-PE baseline: 68 total, 44 valid vendor signatures, 24 unsigned, 3 first-party, 21 vendor-allowed.
 - SBOMs: source 48, prerequisites 3, artifact 51.
 - GitHub attestations `73529845` (provenance) and `73529851` (SBOM) are CI provenance only, not
