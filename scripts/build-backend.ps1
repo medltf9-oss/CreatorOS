@@ -134,6 +134,14 @@ Get-ChildItem $bundleSite -Recurse -Directory -Filter '__pycache__' -ErrorAction
     Remove-Item -Recurse -Force
 Get-ChildItem $bundleSite -Recurse -File -Filter '*.sacblocked' -ErrorAction SilentlyContinue |
     Remove-Item -Force
+# SQLAlchemy's C accelerators are optional; every one has a pure-Python sibling. Smart App Control
+# blocks these unsigned binaries on the audit machine, so the payload deliberately ships the pure
+# implementation and removes the accelerators rather than adding unsigned native code.
+$sqlalchemySite = Join-Path $bundleSite 'sqlalchemy'
+if (Test-Path $sqlalchemySite) {
+    Get-ChildItem $sqlalchemySite -Recurse -File -Filter '*.pyd' -ErrorAction SilentlyContinue |
+        Remove-Item -Force
+}
 Remove-Item (Join-Path $bundleSite 'a1_coverage.pth') -ErrorAction SilentlyContinue
 # CPython's base Lib/site-packages carries this placeholder for pip installs. It belongs to no
 # distribution and nothing imports it, so it is removed rather than shipped unowned.
