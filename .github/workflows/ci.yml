@@ -123,6 +123,7 @@ jobs:
         shell: pwsh
         run: |
           python -m venv .venv
+          .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check packaging==26.3
           .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check -r requirements-runtime.lock
           .\.venv\Scripts\python.exe -m pip install --disable-pip-version-check -e . --no-deps
       - name: Desktop dependencies

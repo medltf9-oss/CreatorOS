@@ -32,8 +32,8 @@ be built from that commit, not from a working tree that has uncommitted changes.
 | OS | Windows 11 x64, current security updates |
 | CPU/RAM/disk | 4 cores / 16 GB / at least 25 GB free |
 | PowerShell | 5.1 (the release scripts are pinned to it) |
-| Node.js | the version in the repository's tooling contract; `npm ci` in `app/desktop` |
-| Python | 3.12.10 x64, repository virtualenv for backend build |
+| Node.js | the version in the repository's tooling contract; `pnpm install --frozen-lockfile` in `app/desktop`; `build-release.ps1` materialises the exact Electron 45.4.1 runtime before verifying its hashes |
+| Python | 3.12.10 x64, `app/backend/.venv` created from `requirements-runtime.lock`; `packaging==26.3` for `backend_lock.py` |
 | Windows SDK | `signtool.exe` present (x64 signing tools) |
 | Certificate | CA-issued code-signing certificate in `Cert:\CurrentUser\My` with private key on hardware |
 | Network | available for npm/pip/SBOM and timestamp authorities; no untrusted proxy |
