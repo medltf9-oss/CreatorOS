@@ -92,6 +92,18 @@ jobs:
       - name: Static signing, ASAR and hash-pin policy
         run: pwsh -NoProfile -File scripts/verify-release-policy.ps1
 
+  secret-scan:
+    name: Secret scan (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@bcfb9cce635345aac9996cedc19b2de8e01b894f # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   build-and-attest:
     name: Unsigned security build and provenance attestation
     if: github.event_name == 'workflow_dispatch' && inputs.build_installer

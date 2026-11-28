@@ -27,6 +27,8 @@
         whose token and chain verify with signtool /tw. Presence alone is not accepted.
       - A signature that exists but is not valid (HashMismatch, NotTrusted, UnknownError, ...) is
         always refused, with or without -AllowUnsigned.
+      - -ExpectedPublisher: require the signer subject to equal this exact string (case-sensitive);
+        a prefix, substring or different case is refused.
 
     The function does not sign anything and does not replace signing, the release gate or the SBOM.
 
@@ -36,6 +38,9 @@
 
 .PARAMETER ChecksumFile
     An explicit SHA256SUMS.txt. Default: SHA256SUMS.txt next to the artifact.
+
+.PARAMETER ExpectedPublisher
+    Exact publisher certificate subject required on the signing certificate.
 
 .PARAMETER RequireSignature
     Release evidence mode: require a valid Authenticode signature with an RFC 3161 timestamp.
@@ -62,6 +67,7 @@ function Assert-ArtifactVerified {
         [Parameter(Mandatory = $true, Position = 0)]
         [string]$Path,
         [string]$ChecksumFile = '',
+        [string]$ExpectedPublisher = '',
         [switch]$RequireSignature,
         [switch]$AllowUnsigned
     )
@@ -140,6 +146,17 @@ function Assert-ArtifactVerified {
     $signed = ($signatureStatus -eq 'Valid')
     $timestamped = ($null -ne $signature.TimeStamperCertificate)
     $timestampVerified = if ($timestamped) { Test-Rfc3161Timestamp -Path $artifact } else { $false }
+    $publisher = if ($null -ne $signature.SignerCertificate) { [string]$signature.SignerCertificate.Subject } else { '' }
+
+    # Exact, case-sensitive subject comparison. A prefix or substring match is not publisher identity.
+    if ($ExpectedPublisher) {
+        if (-not $publisher) {
+            throw ("ARTIFACT GUARD: {0} has no signer certificate; expected publisher subject '{1}'" -f $artifactName, $ExpectedPublisher)
+        }
+        if ($publisher -cne $ExpectedPublisher) {
+            throw ("ARTIFACT GUARD: publisher subject of {0} does not exactly match: expected '{1}', actual '{2}'" -f $artifactName, $ExpectedPublisher, $publisher)
+        }
+    }
 
     if ($RequireSignature) {
         if ($signatureStatus -ne 'Valid') {
@@ -175,6 +192,7 @@ function Assert-ArtifactVerified {
         Sha256 = $actualHash
         ChecksumFile = $sumsPath
         SignatureStatus = $signatureStatus
+        Publisher = $publisher
         Signed = $signed
         Timestamped = $timestamped
         TimestampVerified = $timestampVerified

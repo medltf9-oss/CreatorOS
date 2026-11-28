@@ -1,0 +1,21 @@
+# Gitleaks configuration for the public CreatorOS repository.
+# The backend intentionally asserts that secret-shaped strings are rejected from memory.
+# These exact fixtures are not credentials; allowlisting them by exact value keeps the
+# scan active for every other string and every other file.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Exact fake fixtures used by the backend tests and historical README examples"
+stopwords = ["dev-token"]
+regexes = [
+  '''EAAGabcdefghijklmnop''',
+  '''sk_live_abcdefghijkl''',
+  '''ghp_abcdefghijklmnopqrst''',
+  '''AKIAABCDEFGHIJKLMNOP''',
+  '''-----BEGIN RSA PRIVATE KEY-----''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.abcdefghij''',
+  '''eyJhbGciOiJIUzI1NiJ9\.eyJzdWIiOiIxMjM0NTY3ODkwIn0\.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U''',
+  '''Bearer dev-token''',
+  '''curl -H "Authorization: Bearer dev-token"''',
+]
