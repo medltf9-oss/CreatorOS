@@ -1,11 +1,11 @@
 # v1.0.0 release gate matrix
 
 **Status date:** 2026-11-28
-**Release candidate:** accepted unsigned 0.8.0 build at `35924e5`; Wave 5 code HEAD `386d322`; Wave 6 remediation HEAD `dfebaee`; not publishable. Public release remains
+**Release candidate:** accepted unsigned 0.8.0 build at `35924e5`; Wave 5 code HEAD `386d322`; Wave 6 remediation HEAD `670ff48`; not publishable. Public release remains
 **v0.8.0** (source only).
 **Wave 5 code commit:** `386d322` on `release/v1.0.0-readiness` (PR #7, merged as `ca01305`). The installer was
 built at `35924e5`; `386d322` adds the independent-QA test/comment/doc fixes and does not change
-product code. **Wave 6 remediation:** `dfebaee` in draft PR #8; its unsigned audit build is not an accepted candidate.
+product code. **Wave 6 remediation:** `670ff48` in draft PR #8; its unsigned audit build is not an accepted candidate.
 **Rule:** a mandatory gate passes only with evidence for the exact release commit and artifact.
 `FAIL`, `BLOCKED`, `NOT RUN` and `UNKNOWN` all block the release. This matrix is the authoritative
 summary; details live in the linked documents.
@@ -13,9 +13,9 @@ summary; details live in the linked documents.
 | # | Gate | Status | Evidence | What closes it |
 | ---: | --- | --- | --- | --- |
 | 1 | Source integrity | **PASS at `386d322`** | Source gate **13/13 PASSED** in the Artifact run on 2026-11-27; clean tree at that commit; source SBOM 48 components, serial `b9d20cd7…`, SHA-256 `8722fbd7…`. A fresh-clone rerun was not repeated for this commit; the Wave 4 clean-clone evidence is `b10fe00` | Re-run in a fresh clone for the signed final commit |
-| 2 | CI on the exact commit | **PASS at `dfebaee`** | GitHub Actions run `46175479978` at Wave 6 remediation commit `dfebaee`: **SUCCESS** for backend, desktop and release-security policy; the optional attestation job was skipped. The prior accepted-code run `45995301334` at `386d322` was also green | Re-run on the signed final commit |
-| 3 | Backend/frontend tests | **PASS at `dfebaee`** | Wave 6 local regression: backend **1,693 passed, 9 skipped, 0 failed** with a seeded database; desktop **233 passed, 0 failed**; combined **1,926 passed, 9 skipped, 0 failed**. Setup E2E passed. The accepted-code baseline was backend 1,672/30 and desktop 227 at `386d322` | Re-run on the signed final commit |
-| 4 | Typecheck, build, lint | **PASS at `dfebaee`** | CI at `dfebaee` passed typecheck, unit tests, production bundle, lint and release-security policy; the local release build completed the renderer bundle. `scripts\e2e_setup.py`/`scripts\normalize_eol.py` retain pre-existing findings outside the product lint scope | Re-run on the signed final commit |
+| 2 | CI on the exact commit | **PASS at `670ff48`** | GitHub Actions run `46187421347` at Wave 6 commit `670ff48`: **SUCCESS** for backend, desktop, release-security policy, unsigned build, 68-PE reconciliation, artifact upload and both build-provenance/SBOM attestations. Attested artifact SHA-256 `4641ee50...fb48`. The prior accepted-code run `45995301334` at `386d322` was also green | Re-run on the signed final commit |
+| 3 | Backend/frontend tests | **PASS at `670ff48`** | CI at `670ff48`: backend **1,693 passed, 9 skipped, 0 failed**; desktop **233 passed, 0 failed**; combined **1,926 passed, 9 skipped, 0 failed**. Wave 6 local regression reached the same totals with a seeded database; setup E2E passed. The accepted-code baseline was backend 1,672/30 and desktop 227 at `386d322` | Re-run on the signed final commit |
+| 4 | Typecheck, build, lint | **PASS at `670ff48`** | CI at `670ff48` passed typecheck, unit tests, production bundle, lint, release-security policy and a clean unsigned release build with 68-PE reconciliation. `scripts\e2e_setup.py`/`scripts\normalize_eol.py` retain pre-existing findings outside the product lint scope | Re-run on the signed final commit |
 | 5 | CA-issued certificate | **BLOCKED** | No CA-issued certificate with a private key in either Windows store and no thumbprint configured; `sign-release.ps1 -Check` reports no signing certificate. The production build rejects PFX environment aliases and requires a store/token thumbprint; the separate signing script can import a PFX only for a throwaway test and cleans it up. | Owner orders a certificate (`OWNER_CERTIFICATE_ACTION.md`) |
 | 6 | Private-key protection | **BLOCKED** | No token, HSM or signing service exists | Certificate issued to hardware or a CA signing service |
 | 7 | Signature inventory | **PASS (baseline); NOT RUN on a signed candidate** | `docs/release/SIGNATURE_INVENTORY.md` and `docs/release/evidence/A08-68-pe-inventory-0.8.0.json`: **68 installer-inclusive PE files**, 44 valid vendor signatures, 24 unsigned. The 24 are the installer, `CreatorOS.exe`, generated uninstaller, seven NSIS plugin DLLs, five Electron DLLs, eight `.pyd` files and `elevate.exe`. All 68 are reconciled; 21 vendor/NSIS files are intentionally unsigned | Regenerate on the packaged release candidate; run `audit-installer-pes.ps1 -RequireReleaseReady` and `verify-installer-payload.ps1 -RequireSignature` |

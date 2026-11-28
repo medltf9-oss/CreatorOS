@@ -16,10 +16,10 @@ sign or publish anything.
 | Accepted 0.8.0 installer | Built, unsigned | 139,882,940 bytes, SHA-256 `a45ffb1e...d7352` |
 | Application test suite | Passing on the Wave 6 working tree | 1,926 passed, 9 skipped, 0 failed (backend 1,693 / 9 skipped; desktop 233). Re-run at the exact signed commit |
 | Release gate on unsigned baseline | **Fails, as expected** | The current audit artifact run returned 25 passed / 10 failed: no certificate, no signature/timestamp/publisher, non-release-ready PE inventory, stale accepted SBOM/provenance, and `release.bypass`; runtime-hardening, payload, interpreter and 68-PE checks passed |
-| CI at Wave 6 remediation | Passing | run `46175479978` at `dfebaee`: backend, desktop and release-security policy SUCCESS; optional attestation job skipped |
+| CI at latest Wave 6 commit | Passing, with attestations | run `46187421347` at `670ff48`: backend, desktop, release-security policy, unsigned build, 68-PE reconciliation, artifact upload and both provenance/SBOM attestations SUCCESS |
 | Signing-target audit | Complete, installer-inclusive | 68 PE, 44 Valid, 24 NotSigned, 3 first-party required failures, 0 vendor-policy failures; `docs/release/evidence/A08-68-pe-inventory-0.8.0.json` |
 | Independent A08 report | **Delivered, NOT APPROVED** | `docs/release/evidence/A08-final-security-review-8849c34.md`; 13 findings; 24 of 68 PE targets unsigned in its broader installer-inclusive count |
-| A08 remediation | **Implemented in working tree, not independently re-reviewed** | afterPack fuses/app signing, ASAR integrity, runtime backend tree digest, complete 68-PE policy, Python `RECORD` hash pin, exact provenance/publisher checks, store/token-only signing, HTTPS TSA relay, bypass gate; see `A08_FINDINGS_DISPOSITION.md` |
+| A08 remediation | **Implemented in working tree, not independently re-reviewed** | afterPack fuses/app signing, ASAR integrity, runtime backend tree digest, complete 68-PE policy, canonical Python content hash pin (verified with pip and uv), exact provenance/publisher checks, store/token-only signing, HTTPS TSA relay, bypass gate, CI provenance/SBOM attestations; see `A08_FINDINGS_DISPOSITION.md` |
 | CA-issued certificate | **Not present** | `sign-release.ps1 -Check` cannot pass; owner action |
 | Clean SAC-enforced acceptance | **Not run** | Audit machine SAC=0; clean VM required |
 | Final production build | **Not performed** | Correctly blocked on certificate, final commit and owner authorisation |
