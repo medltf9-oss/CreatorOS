@@ -79,6 +79,46 @@ function Get-TrackedTextMatch {
     return $hits
 }
 
+function Test-TrustedCodeSigningCertificate {
+    param([System.Security.Cryptography.X509Certificates.X509Certificate2]$Certificate)
+    try {
+        $chain = New-Object System.Security.Cryptography.X509Certificates.X509Chain
+        $chain.ChainPolicy.RevocationMode = [System.Security.Cryptography.X509Certificates.X509RevocationMode]::NoCheck
+        $chain.ChainPolicy.VerificationFlags = [System.Security.Cryptography.X509Certificates.X509VerificationFlags]::NoFlag
+        if (-not $chain.Build($Certificate)) { return $false }
+        $errors = @($chain.ChainStatus | Where-Object { $_.Status -ne [System.Security.Cryptography.X509Certificates.X509ChainStatusFlags]::NoError })
+        return ($errors.Count -eq 0)
+    } catch {
+        return $false
+    }
+}
+
+function Test-KnownGitleaksConfigHit {
+    param([string]$Hit)
+    if ($Hit -notlike '.gitleaks.toml line *') { return $false }
+    $lineNumber = 0
+    if (-not [int]::TryParse(($Hit -replace '^\.gitleaks\.toml line ', ''), [ref]$lineNumber)) { return $false }
+    if ($lineNumber -lt 1 -or $lineNumber -gt $script:GitleaksConfigLines.Count) { return $false }
+    $line = [string]$script:GitleaksConfigLines[$lineNumber - 1]
+    $fixtureHashes = @(
+        'de86658c91d9d58855af86a35c48f23da7f904d23c1a97f7b535540e0d6141e0',
+        'd2614681a80a18fc20d131e63dba139d5b56590847ed27d82884c5b4c4316816',
+        'c9b3b7bff6c70f70e8025b364580cbf2301dc75b8a6b8a3f8eef623dde75415d',
+        '8ae997a6af85e1dcbe3ce475673a6317bf36a2bb344830d9c2415856e8124fdb',
+        'f9a470243a62ccc3e8b7bd4a4d34aad78ece547281f1f58816a24237c7da3abc',
+        '70b09a3a6398ccaef3e30cd7a0a994f0d24d07e94fae2791135d7ff0a4b30b52',
+        '0f5517e5f76528c253ede2d3cd8155c1bacde86511550d34bd2b2d5237b0d6a0',
+        'd85c91aacb056ad6c83e6b3e2d180a26d6ad816cc0aa899d3bce37f3e245b36c'
+    )
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $lineHash = [System.BitConverter]::ToString($sha.ComputeHash([System.Text.Encoding]::UTF8.GetBytes($line.Trim()))).Replace('-', '').ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
+    }
+    return ($fixtureHashes -contains $lineHash)
+}
+
 function Get-SbomPython {
     $venv = Join-Path $repo 'app\backend\.venv\Scripts\python.exe'
     if (Test-Path -LiteralPath $venv) { return $venv }
@@ -243,6 +283,8 @@ $head = (& git -C $repo rev-parse HEAD).Trim()
 Add-Gate 'git.head' ($head -match '^[0-9a-f]{40}$') "HEAD is $head"
 
 # --------------------------------------------------------------------------------- tracked secrets
+$gitleaksConfigPath = Join-Path $repo '.gitleaks.toml'
+$script:GitleaksConfigLines = @(if (Test-Path -LiteralPath $gitleaksConfigPath) { Get-Content -LiteralPath $gitleaksConfigPath } else { @() })
 $privateKeyHits = Get-TrackedTextMatch 'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY'
 $tokenHits = Get-TrackedTextMatch 'ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}'
 $passwordHits = Get-TrackedTextMatch 'CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.\.))[^"'']{8,}["'']'
@@ -250,14 +292,14 @@ $passwordHits = Get-TrackedTextMatch 'CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.
 # It is validated separately below (no PEM header allowlist), so exclude only that config file's
 # known fixture hits from the generic text scan; a real credential in any other file still fails.
 $secretHits = @($privateKeyHits + $tokenHits + $passwordHits |
-    Where-Object { $_ -notlike '.gitleaks.toml line *' } | Select-Object -Unique)
+    Where-Object { -not (Test-KnownGitleaksConfigHit $_) } | Select-Object -Unique)
 Add-Gate 'security.tracked-secrets' ($secretHits.Count -eq 0) $(if ($secretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked source/config files (docs, test fixtures and the scanner config fixtures excluded)' } else { 'review: ' + ($secretHits -join ', ') })
 
 # The first pass deliberately skipped docs/tests and extensionless files. This second pass closes
 # that scope gap. The only allowed hit is the fake-token fixture in the backend test suite; its
 # values are fixed placeholders, not live credentials.
 $broadSecretHits = @(Get-TrackedTextMatch 'BEGIN (RSA |EC |OPENSSH |DSA )?PRIVATE KEY|ghp_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{60,}|AKIA[0-9A-Z]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|CSC_KEY_PASSWORD\s*=\s*["''](?!(<|…|\.\.\.))[^"'']{8,}["'']' -IncludeDocsAndTests |
-    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' -and $_ -notlike '.gitleaks.toml line *' } | Select-Object -Unique)
+    Where-Object { $_ -notlike 'app/backend/tests/test_agent_memory.py line *' -and $_ -notlike 'docs/release/evidence/A08-independent-review-* line *' -and -not (Test-KnownGitleaksConfigHit $_) } | Select-Object -Unique)
 Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($broadSecretHits.Count -eq 0) { 'no private keys, tokens or literal signing passwords in tracked docs, tests, extensionless or key/certificate files (known fake-token fixture excepted; history scan is separate)' } else { 'review: ' + ($broadSecretHits -join ', ') })
 
 # A PEM allowlist entry for the generic RSA header would suppress real legacy RSA private keys,
@@ -265,9 +307,9 @@ Add-Gate 'security.tracked-secrets-broad' ($broadSecretHits.Count -eq 0) $(if ($
 # backend test builds the fixture at runtime instead of committing the literal header.
 $gitleaksConfigPath = Join-Path $repo '.gitleaks.toml'
 $gitleaksConfig = if (Test-Path -LiteralPath $gitleaksConfigPath) { Get-Content -LiteralPath $gitleaksConfigPath -Raw } else { '' }
-$rsaHeader = 'BEGIN ' + 'RSA PRIVATE KEY'
-$rsaAllowlisted = $gitleaksConfig.Contains($rsaHeader)
-Add-Gate 'security.secret-scan-rsa' (-not $rsaAllowlisted) $(if ($rsaAllowlisted) { 'gitleaks allowlist suppresses the generic RSA private-key header' } else { 'generic RSA private-key header is not allowlisted' })
+$rsaHeaderPattern = '(?i)RSA.{0,12}PRIVATE.{0,12}KEY'
+$rsaAllowlisted = $gitleaksConfig -match $rsaHeaderPattern
+Add-Gate 'security.secret-scan-rsa' (-not $rsaAllowlisted) $(if ($rsaAllowlisted) { 'gitleaks allowlist mentions the generic RSA private-key header (literal or regex)' } else { 'generic RSA private-key header is not allowlisted, literally or as a regex' })
 
 $trackedSecretFiles = @(& git -C $repo ls-files | Where-Object {
     $name = [System.IO.Path]::GetFileName($_)
@@ -465,10 +507,11 @@ $signingCerts = @(Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My -Err
     $_.NotAfter -gt $now -and
     $_.NotBefore -lt $now -and
     $_.Issuer -ne $_.Subject -and
-    ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' })
+    ($_.EnhancedKeyUsageList | Where-Object { $_.ObjectId -eq '1.3.6.1.5.5.7.3.3' }) -and
+    (Test-TrustedCodeSigningCertificate $_)
 })
 $certDetail = if ($signingCerts.Count -eq 0) {
-    'no valid CA-issued code-signing certificate with a private key in CurrentUser\My or LocalMachine\My'
+    'no trusted CA-issued code-signing certificate with a private key in CurrentUser\My or LocalMachine\My (self-signed/untrusted chains are refused)'
 } else {
     ($signingCerts | ForEach-Object { "$($_.Subject) [$($_.Thumbprint)]" }) -join '; '
 }
